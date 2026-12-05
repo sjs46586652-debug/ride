@@ -219,6 +219,7 @@ function SignupForm({ onDone }: { onDone: () => void }) {
   const [bikeModel, setBikeModel] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -346,29 +347,43 @@ function SignupForm({ onDone }: { onDone: () => void }) {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="signup-password">비밀번호</label>
-          <input
-            id="signup-password"
-            className="input"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="6자 이상"
-            autoComplete="new-password"
-            required
-          />
+          <div className="relative">
+            <input
+              id="signup-password"
+              className="input pr-16"
+              type={showPw ? 'text' : 'password'}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="6자 이상"
+              autoComplete="new-password"
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowPw((prev) => !prev)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-steel hover:text-white"
+            >
+              {showPw ? '숨기기' : '보기'}
+            </button>
+          </div>
         </div>
         <div>
           <label className="label" htmlFor="signup-password2">비밀번호 확인</label>
           <input
             id="signup-password2"
             className="input"
-            type="password"
+            type={showPw ? 'text' : 'password'}
             value={password2}
             onChange={(event) => setPassword2(event.target.value)}
             placeholder="다시 입력"
             autoComplete="new-password"
             required
           />
+          {password2.length > 0 ? (
+            <p className={`mt-1 text-[11px] font-semibold ${password === password2 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {password === password2 ? '✓ 비밀번호가 일치합니다.' : '✕ 비밀번호가 서로 다릅니다.'}
+            </p>
+          ) : null}
         </div>
       </div>
 
