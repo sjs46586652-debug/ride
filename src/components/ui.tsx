@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { XIcon } from './icons';
 
@@ -233,28 +234,77 @@ export function Avatar({
   src,
   size = 40,
   ring = false,
+  zoomable = true,
 }: {
   nickname: string | null | undefined;
   src?: string | null;
   size?: number;
   ring?: boolean;
+  zoomable?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   const text = (nickname ?? 'RQ').trim().slice(0, 2).toUpperCase();
+  const canZoom = Boolean(src && zoomable);
+
   return (
-    <div
-      className={cn(
-        'relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-charcoal-700 text-[13px] font-bold text-white/80',
-        ring && 'ring-2 ring-ember-500/50 ring-offset-2 ring-offset-charcoal-950'
-      )}
-      style={{ width: size, height: size }}
-    >
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={nickname ?? '프로필'} className="h-full w-full object-cover" />
-      ) : (
-        <span>{text}</span>
-      )}
-    </div>
+    <>
+      <div
+        role={canZoom ? 'button' : undefined}
+        tabIndex={canZoom ? 0 : undefined}
+        onClick={
+          canZoom
+            ? (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setOpen(true);
+              }
+            : undefined
+        }
+        className={cn(
+          'relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-charcoal-700 text-[13px] font-bold text-white/80',
+          ring && 'ring-2 ring-ember-500/50 ring-offset-2 ring-offset-charcoal-950',
+          canZoom && 'cursor-pointer'
+        )}
+        style={{ width: size, height: size }}
+      >
+        {src ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={src} alt={nickname ?? '프로필'} className="h-full w-full object-cover" />
+        ) : (
+          <span>{text}</span>
+        )}
+      </div>
+
+      {open && src && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[9999] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-black p-4"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(false);
+              }}
+            >
+              <div className="mb-3 flex w-full max-w-md shrink-0 items-center justify-between">
+                <p className="truncate text-sm font-extrabold text-white">{nickname ?? '프로필 사진'}</p>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="rounded-xl border border-white/20 px-3 py-1.5 text-xs font-bold text-white"
+                >
+                  닫기 ✕
+                </button>
+              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={src}
+                alt={nickname ?? '프로필 사진'}
+                className="max-h-[78dvh] max-w-full rounded-xl object-contain"
+              />
+            </div>,
+            document.body
+          )
+        : null}
+    </>
   );
 }
 
