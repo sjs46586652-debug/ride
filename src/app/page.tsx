@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
+import { RidingTip } from '@/components/RidingTip';
 import { Avatar, Badge, EmptyState, ProgressBar, ProgressRing, ScreenLoader, SectionHeader, StatCard } from '@/components/ui';
 import { BellIcon, ChevronRightIcon, RouteIcon, TrophyIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
@@ -51,7 +52,11 @@ function Dashboard() {
       const [seasonRes, questsRes, submissionsRes, stampsRes, noticesRes] = await Promise.all([
         supabase.from('seasons').select('*').eq('is_current', true).maybeSingle(),
         supabase.from('quests').select('*, stamp:stamps(*)').eq('is_public', true).order('sort_order', { ascending: true }),
-        supabase.from('submissions').select('id, quest_id, status').eq('user_id', uid),
+        supabase
+          .from('submissions')
+          .select('id, quest_id, status, reject_reason, created_at, quest:quests(id, title)')
+          .eq('user_id', uid)
+          .order('created_at', { ascending: false }),
         supabase
           .from('user_stamps')
           .select('*, stamp:stamps(*)')
@@ -72,7 +77,7 @@ function Dashboard() {
       setData({
         season,
         quests: (questsRes.data ?? []) as Quest[],
-        submissions: (submissionsRes.data ?? []) as Submission[],
+        submissions: (submissionsRes.data ?? []) as unknown as Submission[],
         stamps: (stampsRes.data ?? []) as UserStamp[],
         notices: (noticesRes.data ?? []) as Notice[],
         ranking: (rankRes.data ?? []) as RankingRow[],
@@ -102,6 +107,16 @@ function Dashboard() {
       return q.status === 'active' && days !== null && days <= 30 && !approvedQuestIds.has(q.id);
     });
     const myRank = data?.ranking.find((r) => r.user_id === profile?.id) ?? null;
+
+    // 반려/검수중 상태 — 이미 승인되거나 다시 검수 중인 퀘스트의 옛 반려는 알리지 않습니다.
+    const inProgressQuestIds = new Set(
+      submissions.filter((s) => s.status === 'approved' || s.status === 'pending').map((s) => s.quest_id)
+    );
+    const pending = submissions.filter((s) => s.status === 'pending');
+    const rejected = submissions.filter(
+      (s) => s.status === 'rejected' && !inProgressQuestIds.has(s.quest_id)
+    );
+
     const nextPhotoQuest =
       activeQuests.find(
         (q) =>
@@ -118,6 +133,8 @@ function Dashboard() {
       done: activeQuests.filter((q) => approvedQuestIds.has(q.id)).length,
       approvedQuestIds,
       myRank,
+      pending,
+      rejected,
       top3: (data?.ranking ?? []).slice(0, 3),
     };
   }, [data, profile?.id]);
@@ -133,6 +150,61 @@ function Dashboard() {
         <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
           {error}
         </div>
+      ) : null}
+
+      {/* ── 반려 알림 배너 (원터치 재제출) ───────────────── */}
+      {derived.rejected.length > 0 ? (
+        <section className="relative overflow-hidden rounded-2xl border border-rose-500/40 bg-gradient-to-r from-rose-500/25 via-rose-500/10 to-charcoal-900 p-4 shadow-card">
+          <div className="pointer-events-none absolute -right-10 -top-12 h-28 w-28 rounded-full bg-rose-500/25 blur-2xl" />
+          <div className="relative flex items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/20 text-lg">⚠️</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-extrabold text-white">
+                반려된 인증 {derived.rejected.length}건 — 사진만 바꿔 다시 올리면 됩니다
+              </p>
+              <p className="mt-0.5 truncate text-[11.5px] font-semibold text-rose-100/90">
+                {derived.rejected[0].quest?.title ?? '제출한 인증'}
+              </p>
+              <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-rose-200/80">
+                사유 · {derived.rejected[0].reject_reason ?? '운영진 판단으로 반려되었습니다.'}
+              </p>
+            </div>
+          </div>
+          <Link
+            href={`/quests/${derived.rejected[0].quest_id}`}
+            className="relative mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-500 py-2.5 text-[12.5px] font-extrabold text-white transition active:scale-[0.99]"
+          >
+            바로 다시 제출하기 →
+          </Link>
+          {derived.rejected.length > 1 ? (
+            <Link
+              href="/mypage#submissions"
+              className="relative mt-2 block text-center text-[10.5px] font-semibold text-rose-200/80 hover:text-rose-100"
+            >
+              나머지 {derived.rejected.length - 1}건 확인하기
+            </Link>
+          ) : null}
+        </section>
+      ) : null}
+
+      {/* ── 검수 대기 현황 ─────────────────────────────── */}
+      {derived.pending.length > 0 ? (
+        <Link
+          href="/mypage#submissions"
+          className="flex items-center gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/[0.08] px-4 py-3 transition active:scale-[0.99]"
+        >
+          <span className="relative flex h-2.5 w-2.5 shrink-0">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-60" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-sky-400" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[12.5px] font-extrabold text-white">검수 대기 {derived.pending.length}건</p>
+            <p className="mt-0.5 truncate text-[10.5px] text-sky-200/80">
+              {derived.pending[0].quest?.title ?? '제출한 인증'} · 운영진 확인 후 포인트가 지급됩니다
+            </p>
+          </div>
+          <ChevronRightIcon className="h-4 w-4 shrink-0 text-sky-300/70" />
+        </Link>
       ) : null}
 
       {/* ── 히어로 ─────────────────────────────────────── */}
@@ -380,6 +452,9 @@ function Dashboard() {
           )}
         </div>
       </section>
+
+      {/* ── 오늘의 라이딩 팁 ──────────────────────────── */}
+      <RidingTip />
 
       {/* ── 공지사항 ──────────────────────────────────── */}
       <section className="pb-2">

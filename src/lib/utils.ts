@@ -120,3 +120,30 @@ export function percent(done: number, total: number): number {
   if (!total || total <= 0) return 0;
   return clamp(Math.round((done / total) * 100), 0, 100);
 }
+
+/** 클립보드 복사 — 최신 브라우저 API 실패 시 옛 방식으로 재시도 */
+export async function copyText(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      /* 아래 폴백으로 진행 */
+    }
+  }
+  if (typeof document === 'undefined') return false;
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}

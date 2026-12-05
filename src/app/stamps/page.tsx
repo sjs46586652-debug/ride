@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { Badge, EmptyState, Modal, ProgressBar, ProgressRing, ScreenLoader, SectionHeader } from '@/components/ui';
 import { LockIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
-import type { Achievement, Season, Stamp, UserAchievement, UserStamp } from '@/lib/types';
+import type { Achievement, Quest, Season, Stamp, UserAchievement, UserStamp } from '@/lib/types';
 import { formatDate, formatPoints, percent } from '@/lib/utils';
 
 export default function StampsPage() {
@@ -29,6 +30,7 @@ function StampBook() {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [seasonId, setSeasonId] = useState<string | null>(null);
   const [stamps, setStamps] = useState<Stamp[]>([]);
+  const [quests, setQuests] = useState<Quest[]>([]);
   const [owned, setOwned] = useState<UserStamp[]>([]);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [userAchievements, setUserAchievements] = useState<UserAchievement[]>([]);
@@ -64,7 +66,7 @@ function StampBook() {
       let stampQuery = supabase.from('stamps').select('*').order('sort_order', { ascending: true });
       if (seasonId) stampQuery = stampQuery.eq('season_id', seasonId);
 
-      const [stampsRes, ownedRes, achievRes, userAchievRes, questsRes] = await Promise.all([
+      const [stampsRes, ownedRes, achievRes, userAchievRes, approvedRes, questsRes] = await Promise.all([
         stampQuery,
         supabase.from('user_stamps').select('*, stamp:stamps(*)').eq('user_id', profile.id),
         supabase.from('achievements').select('*').order('sort_order', { ascending: true }),
@@ -74,13 +76,19 @@ function StampBook() {
           .select('id', { count: 'exact', head: true })
           .eq('user_id', profile.id)
           .eq('status', 'approved'),
+        supabase
+          .from('quests')
+          .select('id, title, description, type, status, points, stamp_id, max_submissions, target_count, is_public, cover_url, sort_order, starts_at, ends_at, season_id, created_by, created_at, updated_at')
+          .eq('is_public', true)
+          .order('sort_order', { ascending: true }),
       ]);
 
       setStamps((stampsRes.data ?? []) as Stamp[]);
+      setQuests((questsRes.data ?? []) as Quest[]);
       setOwned((ownedRes.data ?? []) as UserStamp[]);
       setAchievements((achievRes.data ?? []) as Achievement[]);
       setUserAchievements((userAchievRes.data ?? []) as UserAchievement[]);
-      setApprovedQuests(questsRes.count ?? 0);
+      setApprovedQuests(approvedRes.count ?? 0);
       setError(null);
     } catch (err) {
       setError(readableError(err));
@@ -98,6 +106,35 @@ function StampBook() {
     for (const item of owned) map.set(item.stamp_id, item);
     return map;
   }, [owned]);
+
+  /** 스탬프별로 이 스탬프를 지급하는 퀘스트 목록 */
+  const questsByStamp = useMemo(() => {
+    const map = new Map<string, Quest[]>();
+    for (const quest of quests) {
+      if (!quest.stamp_id) continue;
+      const list = map.get(quest.stamp_id) ?? [];
+      list.push(quest);
+      map.set(quest.stamp_id, list);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => {
+        const rank = (quest: Quest) =>
+          quest.status === 'active' ? 0 : quest.status === 'upcoming' ? 1 : 2;
+        return rank(a) - rank(b) || a.sort_order - b.sort_order;
+      });
+    }
+    return map;
+  }, [quests]);
+
+  /** 아직 참여 가능한(진행 중·오픈 예정) 퀘스트만 따로 */
+  const openQuestsByStamp = useMemo(() => {
+    const map = new Map<string, Quest[]>();
+    for (const [stampId, list] of questsByStamp.entries()) {
+      const open = list.filter((quest) => quest.status === 'active' || quest.status === 'upcoming');
+      if (open.length > 0) map.set(stampId, open);
+    }
+    return map;
+  }, [questsByStamp]);
 
   const earnedCount = stamps.filter((stamp) => ownedMap.has(stamp.id)).length;
   const earnedAchievements = useMemo(() => {
@@ -206,12 +243,24 @@ function StampBook() {
                 </span>
                 {earned ? (
                   <span className="mt-1 text-[9px] text-steel/80">{formatDate(earned.acquired_at)}</span>
-                ) : null}
+                ) : (
+                  <span className="mt-1 text-[9px] font-bold text-ember-400/80">
+                    {openQuestsByStamp.get(stamp.id)?.length
+                      ? '퀘스트 도전 →'
+                      : questsByStamp.get(stamp.id)?.length
+                        ? '종료됨'
+                        : '준비 중'}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
       )}
+
+      <p className="text-center text-[10.5px] leading-relaxed text-steel">
+        미획득 스탬프를 누르면 이 스탬프를 얻을 수 있는 퀘스트로 바로 이동할 수 있어요.
+      </p>
 
       {/* 업적 */}
       <section>
@@ -271,7 +320,14 @@ function StampBook() {
 
       {/* 스탬프 상세 */}
       <Modal open={!!activeStamp} onClose={() => setActiveStamp(null)} title="스탬프 정보" size="sm">
-        {activeStamp ? (
+        {activeStamp ? (() => {
+          const ownedItem = ownedMap.get(activeStamp.id);
+          const allQuests = questsByStamp.get(activeStamp.id) ?? [];
+          const candidates = (openQuestsByStamp.get(activeStamp.id) ?? []).slice(0, 2);
+          const acquiredQuest =
+            ownedItem?.quest_id ? quests.find((quest) => quest.id === ownedItem.quest_id) ?? null : null;
+
+          return (
           <div className="pb-2 text-center">
             <span
               className={`inline-flex h-24 w-24 items-center justify-center rounded-3xl border text-5xl ${
@@ -290,15 +346,71 @@ function StampBook() {
             <p className="mt-3 text-[12px] leading-relaxed text-steel">
               {activeStamp.description ?? '현장에서 사진을 인증하면 획득할 수 있습니다.'}
             </p>
-            {ownedMap.get(activeStamp.id) ? (
+            {ownedItem ? (
               <p className="mt-3 text-[11px] text-emerald-300">
-                {formatDate(ownedMap.get(activeStamp.id)!.acquired_at)} 획득
+                {formatDate(ownedItem.acquired_at)} 획득
               </p>
             ) : (
-              <p className="mt-3 text-[11px] text-steel">해당 스탬프가 걸린 퀘스트를 완료해 보세요.</p>
+              <p className="mt-3 text-[11px] text-steel">
+                {candidates.length > 0
+                  ? '아래 퀘스트를 완료하면 이 스탬프를 받을 수 있습니다.'
+                  : allQuests.length > 0
+                    ? '이 스탬프가 걸린 퀘스트는 지금 모두 종료되었습니다.'
+                    : '아직 이 스탬프가 걸린 퀘스트가 없습니다. 운영진 공지를 확인해 주세요.'}
+              </p>
             )}
+
+            {ownedItem && acquiredQuest ? (
+              <Link
+                href={`/quests/${acquiredQuest.id}`}
+                className="btn-ghost mt-3 w-full text-[12px]"
+                onClick={() => setActiveStamp(null)}
+              >
+                획득한 퀘스트 다시 보기 →
+              </Link>
+            ) : null}
+
+            {!ownedItem && candidates.length > 0 ? (
+              <div className="mt-3 space-y-2">
+                <Link
+                  href={`/quests/${candidates[0].id}`}
+                  className="btn-primary w-full text-[12.5px]"
+                  onClick={() => setActiveStamp(null)}
+                >
+                  이 스탬프를 얻는 퀘스트로 이동 →
+                </Link>
+                <p className="truncate text-[10.5px] text-steel">
+                  {candidates[0].title} · {formatPoints(candidates[0].points)} ·{' '}
+                  {candidates[0].status === 'active'
+                    ? '진행 중'
+                    : candidates[0].status === 'upcoming'
+                      ? '오픈 예정'
+                      : '종료'}
+                </p>
+                {candidates[1] ? (
+                  <Link
+                    href={`/quests/${candidates[1].id}`}
+                    className="block truncate rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-[11px] font-semibold text-white/70"
+                    onClick={() => setActiveStamp(null)}
+                  >
+                    다른 퀘스트 · {candidates[1].title} →
+                  </Link>
+                ) : null}
+              </div>
+            ) : null}
+
+            {!ownedItem && candidates.length === 0 && allQuests.length > 0 ? (
+              <Link
+                href={`/quests/${allQuests[0].id}`}
+                className="btn-ghost mt-3 w-full text-[12px]"
+                onClick={() => setActiveStamp(null)}
+              >
+                종료된 퀘스트 보기 →
+              </Link>
+            ) : null}
           </div>
-        ) : null}
+          );
+        })() : null}
       </Modal>
     </div>
   );

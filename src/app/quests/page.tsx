@@ -7,9 +7,12 @@ import { EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/componen
 import { QuestCard } from '@/components/QuestCard';
 import { getSupabase, readableError } from '@/lib/supabase';
 import type { Quest, QuestType, Season, Submission } from '@/lib/types';
+import { questPlace } from '@/lib/place';
 import { percent } from '@/lib/utils';
 
 type TypeFilter = 'all' | QuestType;
+type StatusFilter = 'all' | 'todo' | 'pending' | 'approved' | 'rejected';
+type SortKey = 'default' | 'deadline' | 'points';
 
 const TYPE_FILTERS: Array<{ value: TypeFilter; label: string }> = [
   { value: 'all', label: '전체' },
@@ -19,6 +22,21 @@ const TYPE_FILTERS: Array<{ value: TypeFilter; label: string }> = [
   { value: 'completion', label: '완주 보너스' },
   { value: 'event', label: '이벤트' },
 ];
+
+const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
+  { value: 'all', label: '전체' },
+  { value: 'todo', label: '미완료' },
+  { value: 'pending', label: '검수중' },
+  { value: 'approved', label: '완료' },
+  { value: 'rejected', label: '반려' },
+];
+
+const STATUS_PRIORITY: Record<string, number> = {
+  approved: 4,
+  pending: 3,
+  rejected: 2,
+  revoked: 1,
+};
 
 export default function QuestsPage() {
   return (
@@ -35,7 +53,10 @@ function QuestList() {
   const [season, setSeason] = useState<Season | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<TypeFilter>('all');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [sortKey, setSortKey] = useState<SortKey>('default');
+  const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
     if (!profile) return;
@@ -43,7 +64,11 @@ function QuestList() {
       const supabase = getSupabase();
       const [seasonRes, questsRes, subsRes] = await Promise.all([
         supabase.from('seasons').select('*').eq('is_current', true).maybeSingle(),
-        supabase.from('quests').select('*, stamp:stamps(*)').order('sort_order', { ascending: true }),
+        supabase
+          .from('quests')
+          .select('*, stamp:stamps(*)')
+          .eq('is_public', true)
+          .order('sort_order', { ascending: true }),
         supabase
           .from('submissions')
           .select('id, quest_id, status, reject_reason, created_at')
@@ -65,26 +90,114 @@ function QuestList() {
     void load();
   }, [load]);
 
-  const latestByQuest = useMemo(() => {
+  /** 퀘스트별 대표 제출 상태 — 승인 > 검수중 > 반려 > 취소 순으로 우선 */
+  const progressByQuest = useMemo(() => {
     const map = new Map<string, Submission>();
     for (const submission of submissions) {
-      if (!map.has(submission.quest_id)) map.set(submission.quest_id, submission);
+      const previous = map.get(submission.quest_id);
+      if (!previous) {
+        map.set(submission.quest_id, submission);
+        continue;
+      }
+      const nextScore = STATUS_PRIORITY[submission.status] ?? 0;
+      const prevScore = STATUS_PRIORITY[previous.status] ?? 0;
+      if (nextScore > prevScore) map.set(submission.quest_id, submission);
     }
     return map;
   }, [submissions]);
 
-  const filtered = useMemo(
-    () => quests.filter((quest) => filter === 'all' || quest.type === filter),
-    [quests, filter]
+  const statusOf = useCallback(
+    (questId: string) => progressByQuest.get(questId)?.status ?? 'none',
+    [progressByQuest]
   );
+
+  const counts = useMemo(() => {
+    let todo = 0;
+    let pending = 0;
+    let approved = 0;
+    let rejected = 0;
+    for (const quest of quests) {
+      const status = statusOf(quest.id);
+      if (status === 'approved') approved += 1;
+      else todo += 1;
+      if (status === 'pending') pending += 1;
+      if (status === 'rejected') rejected += 1;
+    }
+    return { todo, pending, approved, rejected };
+  }, [quests, statusOf]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+
+  const matchesSearch = useCallback(
+    (quest: Quest) => {
+      if (!normalizedQuery) return true;
+      const place = questPlace(quest)?.name ?? '';
+      const haystack = [quest.title, quest.description ?? '', quest.stamp?.name ?? '', place]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(normalizedQuery);
+    },
+    [normalizedQuery]
+  );
+
+  const matchesStatus = useCallback(
+    (quest: Quest) => {
+      const status = statusOf(quest.id);
+      switch (statusFilter) {
+        case 'todo':
+          return status !== 'approved';
+        case 'pending':
+          return status === 'pending';
+        case 'approved':
+          return status === 'approved';
+        case 'rejected':
+          return status === 'rejected';
+        default:
+          return true;
+      }
+    },
+    [statusFilter, statusOf]
+  );
+
+  const filtered = useMemo(() => {
+    const list = quests.filter(
+      (quest) =>
+        (typeFilter === 'all' || quest.type === typeFilter) && matchesSearch(quest) && matchesStatus(quest)
+    );
+    if (sortKey === 'points') {
+      return [...list].sort((a, b) => b.points - a.points || a.sort_order - b.sort_order);
+    }
+    if (sortKey === 'deadline') {
+      return [...list].sort((a, b) => {
+        const aTime = a.ends_at ? new Date(a.ends_at).getTime() : Number.MAX_SAFE_INTEGER;
+        const bTime = b.ends_at ? new Date(b.ends_at).getTime() : Number.MAX_SAFE_INTEGER;
+        return aTime - bTime || a.sort_order - b.sort_order;
+      });
+    }
+    return list;
+  }, [quests, typeFilter, matchesSearch, matchesStatus, sortKey]);
+
+  /** 필터와 무관한 내 시즌 진행률 */
+  const seasonProgress = useMemo(() => {
+    const active = quests.filter((q) => q.status === 'active');
+    const done = active.filter((q) => statusOf(q.id) === 'approved').length;
+    return { done, total: active.length, value: percent(done, active.length) };
+  }, [quests, statusOf]);
 
   const groups = useMemo(() => {
     const active = filtered.filter((q) => q.status === 'active');
     const upcoming = filtered.filter((q) => q.status === 'upcoming');
     const ended = filtered.filter((q) => q.status === 'completed' || q.status === 'ended');
-    const doneCount = active.filter((q) => latestByQuest.get(q.id)?.status === 'approved').length;
-    return { active, upcoming, ended, doneCount };
-  }, [filtered, latestByQuest]);
+    return { active, upcoming, ended };
+  }, [filtered]);
+
+  const isFiltering = Boolean(normalizedQuery) || statusFilter !== 'all' || typeFilter !== 'all';
+  const resetFilters = () => {
+    setQuery('');
+    setStatusFilter('all');
+    setTypeFilter('all');
+    setSortKey('default');
+  };
 
   if (loading) return <ScreenLoader label="퀘스트 불러오는 중…" />;
 
@@ -109,40 +222,157 @@ function QuestList() {
           <div>
             <p className="text-[12.5px] font-bold text-white">내 시즌 진행률</p>
             <p className="mt-0.5 text-[11px] text-steel">
-              진행 중 퀘스트 {groups.doneCount}/{groups.active.length} 완료
+              진행 중 퀘스트 {seasonProgress.done}/{seasonProgress.total} 완료
             </p>
           </div>
-          <span className="text-xl font-extrabold text-ember-400">
-            {percent(groups.doneCount, groups.active.length)}%
-          </span>
+          <span className="text-xl font-extrabold text-ember-400">{seasonProgress.value}%</span>
         </div>
-        <ProgressBar value={percent(groups.doneCount, groups.active.length)} className="mt-3" />
+        <ProgressBar value={seasonProgress.value} className="mt-3" />
+
+        <div className="mt-3 grid grid-cols-4 gap-1.5">
+          {[
+            { label: '미완료', value: counts.todo, tone: 'text-white' },
+            { label: '검수중', value: counts.pending, tone: 'text-sky-300' },
+            { label: '완료', value: counts.approved, tone: 'text-emerald-300' },
+            { label: '반려', value: counts.rejected, tone: 'text-rose-300' },
+          ].map((item) => (
+            <div key={item.label} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-1.5 text-center">
+              <p className="text-[9.5px] font-semibold text-steel">{item.label}</p>
+              <p className={`text-[14px] font-extrabold ${item.tone}`}>{item.value}</p>
+            </div>
+          ))}
+        </div>
       </section>
 
-      {/* 유형 필터 */}
-      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
-        {TYPE_FILTERS.map((item) => (
+      {/* 반려 퀘스트 빠른 확인 */}
+      {counts.rejected > 0 ? (
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter('rejected');
+            setTypeFilter('all');
+            setQuery('');
+          }}
+          className="flex w-full items-center justify-between gap-2 rounded-2xl border border-rose-500/35 bg-rose-500/[0.09] px-4 py-3 text-left transition active:scale-[0.99]"
+        >
+          <div className="min-w-0">
+            <p className="text-[12.5px] font-extrabold text-rose-100">반려된 인증 {counts.rejected}건</p>
+            <p className="mt-0.5 text-[10.5px] text-rose-200/80">사유를 확인하고 사진만 바꿔 다시 제출하세요</p>
+          </div>
+          <span className="shrink-0 rounded-lg bg-rose-500 px-2.5 py-1.5 text-[10.5px] font-extrabold text-white">
+            모아 보기
+          </span>
+        </button>
+      ) : null}
+
+      {/* 검색 */}
+      <div className="relative">
+        <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[13px] text-steel">🔍</span>
+        <input
+          className="input pl-9 pr-10 text-[13px]"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="퀘스트명 · 장소 · 설명 검색"
+          aria-label="퀘스트 검색"
+          maxLength={40}
+        />
+        {query ? (
           <button
-            key={item.value}
             type="button"
-            onClick={() => setFilter(item.value)}
-            className={`shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-bold transition ${
-              filter === item.value
-                ? 'border-ember-500/40 bg-ember-500/15 text-ember-300'
-                : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
-            }`}
+            onClick={() => setQuery('')}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full px-2 py-1 text-[11px] text-steel hover:text-white"
+            aria-label="검색어 지우기"
           >
-            {item.label}
+            ✕
           </button>
-        ))}
+        ) : null}
       </div>
 
-      <Group title="진행 중" subtitle="지금 바로 참여할 수 있어요" quests={groups.active} latestByQuest={latestByQuest} />
-      <Group title="오픈 예정" subtitle="곧 열리는 퀘스트" quests={groups.upcoming} latestByQuest={latestByQuest} />
-      <Group title="지난 퀘스트" subtitle="종료된 퀘스트" quests={groups.ended} latestByQuest={latestByQuest} muted />
+      {/* 상태 필터 */}
+      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+        {STATUS_FILTERS.map((item) => {
+          const active = statusFilter === item.value;
+          const isRejected = item.value === 'rejected';
+          return (
+            <button
+              key={item.value}
+              type="button"
+              onClick={() => setStatusFilter(item.value)}
+              className={`shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-bold transition ${
+                active
+                  ? isRejected
+                    ? 'border-rose-500/50 bg-rose-500/20 text-rose-200'
+                    : 'border-ember-500/40 bg-ember-500/15 text-ember-300'
+                  : isRejected && counts.rejected > 0
+                    ? 'border-rose-500/30 bg-rose-500/[0.06] text-rose-300'
+                    : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+              }`}
+            >
+              {item.label}
+              {item.value === 'pending' && counts.pending > 0 ? ` ${counts.pending}` : null}
+              {item.value === 'rejected' && counts.rejected > 0 ? ` ${counts.rejected}` : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 유형 필터 + 정렬 */}
+      <div className="space-y-2">
+        <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+          {TYPE_FILTERS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              onClick={() => setTypeFilter(item.value)}
+              className={`shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-bold transition ${
+                typeFilter === item.value
+                  ? 'border-ember-500/40 bg-ember-500/15 text-ember-300'
+                  : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] text-steel">
+            {isFiltering ? `검색 결과 ${filtered.length}개` : `전체 ${quests.length}개`}
+          </p>
+          <select
+            value={sortKey}
+            onChange={(event) => setSortKey(event.target.value as SortKey)}
+            className="rounded-lg border border-white/10 bg-charcoal-950/60 px-2 py-1.5 text-[11px] font-semibold text-white/80 outline-none"
+            aria-label="퀘스트 정렬"
+          >
+            <option value="default">기본 순서</option>
+            <option value="deadline">마감 임박순</option>
+            <option value="points">포인트 높은순</option>
+          </select>
+        </div>
+      </div>
+
+      <Group title="진행 중" subtitle="지금 바로 참여할 수 있어요" quests={groups.active} progressByQuest={progressByQuest} />
+      <Group title="오픈 예정" subtitle="곧 열리는 퀘스트" quests={groups.upcoming} progressByQuest={progressByQuest} />
+      <Group title="지난 퀘스트" subtitle="종료된 퀘스트" quests={groups.ended} progressByQuest={progressByQuest} muted />
 
       {filtered.length === 0 ? (
-        <EmptyState icon="🗺️" title="해당 유형의 퀘스트가 없습니다" description="다른 유형을 선택해 보세요." />
+        <EmptyState
+          icon="🔍"
+          title="조건에 맞는 퀘스트가 없습니다"
+          description={
+            normalizedQuery
+              ? `'${query.trim()}' 로는 찾지 못했습니다. 장소 이름이나 다른 검색어로 시도해 보세요.`
+              : '다른 상태·유형을 선택해 보세요.'
+          }
+          action={
+            isFiltering ? (
+              <button type="button" className="btn-ghost px-4 py-2 text-[12px]" onClick={resetFilters}>
+                필터 초기화
+              </button>
+            ) : null
+          }
+        />
       ) : null}
     </div>
   );
@@ -152,13 +382,13 @@ function Group({
   title,
   subtitle,
   quests,
-  latestByQuest,
+  progressByQuest,
   muted = false,
 }: {
   title: string;
   subtitle: string;
   quests: Quest[];
-  latestByQuest: Map<string, Submission>;
+  progressByQuest: Map<string, Submission>;
   muted?: boolean;
 }) {
   if (quests.length === 0) return null;
@@ -167,7 +397,7 @@ function Group({
       <SectionHeader title={title} subtitle={subtitle} />
       <div className="space-y-2">
         {quests.map((quest) => (
-          <QuestCard key={quest.id} quest={quest} submission={latestByQuest.get(quest.id)} muted={muted} />
+          <QuestCard key={quest.id} quest={quest} submission={progressByQuest.get(quest.id)} muted={muted} />
         ))}
       </div>
     </section>

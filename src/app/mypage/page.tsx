@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { ImageCropModal } from '@/components/ImageCropModal';
+import { ImageViewer } from '@/components/ImageViewer';
 import {
   Alert,
   Avatar,
@@ -59,6 +60,8 @@ function MyPageInner() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [submissionFilter, setSubmissionFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [viewer, setViewer] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
 
   const [nickname, setNickname] = useState('');
   const [bikeModel, setBikeModel] = useState('');
@@ -124,6 +127,24 @@ function MyPageInner() {
   }, [profile?.nickname, profile?.bike_model]);
 
   const unreadCount = useMemo(() => notifications.filter((n) => !n.read_at).length, [notifications]);
+
+  const submissionCounts = useMemo(
+    () => ({
+      all: submissions.length,
+      pending: submissions.filter((s) => s.status === 'pending').length,
+      approved: submissions.filter((s) => s.status === 'approved').length,
+      rejected: submissions.filter((s) => s.status === 'rejected').length,
+    }),
+    [submissions]
+  );
+
+  const filteredSubmissions = useMemo(
+    () =>
+      submissionFilter === 'all'
+        ? submissions
+        : submissions.filter((submission) => submission.status === submissionFilter),
+    [submissions, submissionFilter]
+  );
 
   const saveProfile = async () => {
     if (!profile) return;
@@ -318,32 +339,84 @@ function MyPageInner() {
       </section>
 
       {/* 내 제출 내역 */}
-      <section>
+      <section id="submissions" className="scroll-mt-20">
         <SectionHeader
           title="내 제출 내역"
-          subtitle={`최근 ${submissions.length}건 · 반려 ${rejectedCount}건`}
+          subtitle={`최근 ${submissions.length}건 · 검수중 ${submissionCounts.pending}건 · 반려 ${rejectedCount}건`}
           action={
             <Link href="/quests" className="text-[11px] font-semibold text-steel hover:text-white">
               퀘스트
             </Link>
           }
         />
+
+        {submissions.length > 0 ? (
+          <div className="no-scrollbar -mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4">
+            {(
+              [
+                { value: 'all', label: '전체', count: submissionCounts.all },
+                { value: 'pending', label: '검수중', count: submissionCounts.pending },
+                { value: 'approved', label: '승인', count: submissionCounts.approved },
+                { value: 'rejected', label: '반려', count: submissionCounts.rejected },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => setSubmissionFilter(item.value)}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
+                  submissionFilter === item.value
+                    ? item.value === 'rejected'
+                      ? 'border-rose-500/50 bg-rose-500/20 text-rose-200'
+                      : 'border-ember-500/40 bg-ember-500/15 text-ember-300'
+                    : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+                }`}
+              >
+                {item.label} {item.count}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         {submissions.length === 0 ? (
           <EmptyState icon="📷" title="제출한 사진이 없습니다" description="퀘스트에 참여하면 이곳에 기록이 쌓입니다." />
+        ) : filteredSubmissions.length === 0 ? (
+          <div className="card px-4 py-6 text-center text-[11.5px] text-steel">
+            해당 상태의 제출이 없습니다.
+            <button
+              type="button"
+              onClick={() => setSubmissionFilter('all')}
+              className="ml-2 text-[11px] font-bold text-ember-300"
+            >
+              전체 보기
+            </button>
+          </div>
         ) : (
           <div className="space-y-2">
-            {submissions.map((submission) => {
+            {filteredSubmissions.map((submission) => {
               const quest = submission.quest as Quest | undefined;
               return (
                 <div key={submission.id} className="card p-3">
                   <div className="flex items-start gap-3">
                     {images[submission.id] ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={images[submission.id]}
-                        alt="제출 사진"
-                        className="h-16 w-16 shrink-0 rounded-lg object-cover"
-                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setViewer({
+                            src: images[submission.id],
+                            title: quest?.title ?? '제출 사진',
+                            subtitle: `${SUBMISSION_STATUS_LABEL[submission.status]} · ${formatDateTime(submission.created_at)}`,
+                          })
+                        }
+                        className="relative shrink-0 overflow-hidden rounded-lg"
+                        aria-label="제출 사진 크게 보기"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={images[submission.id]} alt="제출 사진" className="h-16 w-16 object-cover" />
+                        <span className="absolute bottom-0 right-0 rounded-tl bg-black/60 px-1 text-[8px] font-bold text-white/90">
+                          ⤢
+                        </span>
+                      </button>
                     ) : (
                       <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-charcoal-800 text-[10px] text-steel">
                         사진
@@ -510,6 +583,15 @@ function MyPageInner() {
       <p className="pb-2 text-center text-[10px] leading-relaxed text-steel/70">
         RIDE QUEST v1.0 · 안전 장비 착용, 안전 운전 🏍️
       </p>
+
+      {viewer ? (
+        <ImageViewer
+          src={viewer.src}
+          title={viewer.title}
+          subtitle={viewer.subtitle}
+          onClose={() => setViewer(null)}
+        />
+      ) : null}
 
       {showAvatarFull && profile?.avatar_url && typeof document !== 'undefined'
         ? createPortal(

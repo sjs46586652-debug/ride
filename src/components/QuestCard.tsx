@@ -5,6 +5,7 @@ import { Badge } from './ui';
 import { ChevronRightIcon } from './icons';
 import { QUEST_TYPE_ICON, QUEST_TYPE_LABEL, type Quest, type Submission } from '@/lib/types';
 import { ddayLabel, formatPoints } from '@/lib/utils';
+import { questPlace } from '@/lib/place';
 
 export function QuestCard({
   quest,
@@ -17,6 +18,8 @@ export function QuestCard({
 }) {
   const status = submission?.status;
   const dday = ddayLabel(quest.ends_at);
+  const place = questPlace(quest);
+  const rejected = status === 'rejected';
 
   const statusBadge = () => {
     if (status === 'approved') return <Badge tone="green">✓ 승인 완료</Badge>;
@@ -32,13 +35,17 @@ export function QuestCard({
     <Link
       href={`/quests/${quest.id}`}
       className={`group relative block overflow-hidden rounded-2xl border p-4 transition ${
-        muted
-          ? 'border-white/[0.05] bg-charcoal-900/50'
-          : 'border-white/[0.07] bg-charcoal-900/80 hover:border-ember-500/35 hover:bg-charcoal-850'
+        rejected
+          ? 'border-rose-500/40 bg-rose-500/[0.06] hover:border-rose-400/60'
+          : muted
+            ? 'border-white/[0.05] bg-charcoal-900/50'
+            : 'border-white/[0.07] bg-charcoal-900/80 hover:border-ember-500/35 hover:bg-charcoal-850'
       }`}
     >
       {status === 'approved' ? (
         <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-emerald-500/10 blur-2xl" />
+      ) : rejected ? (
+        <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-rose-500/20 blur-2xl" />
       ) : (
         <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-ember-500/10 opacity-0 blur-2xl transition group-hover:opacity-100" />
       )}
@@ -46,7 +53,11 @@ export function QuestCard({
       <div className="relative flex items-start gap-3">
         <span
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl ${
-            status === 'approved' ? 'bg-emerald-500/10' : 'bg-ember-500/10'
+            status === 'approved'
+              ? 'bg-emerald-500/10'
+              : rejected
+                ? 'bg-rose-500/15'
+                : 'bg-ember-500/10'
           }`}
         >
           {quest.stamp?.icon ?? QUEST_TYPE_ICON[quest.type]}
@@ -69,6 +80,11 @@ export function QuestCard({
             <span className="rounded-full border border-ember-500/20 bg-ember-500/10 px-2 py-0.5 text-[10.5px] font-extrabold text-ember-300">
               +{formatPoints(quest.points)}
             </span>
+            {place ? (
+              <span className="max-w-[13rem] truncate rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-white/70">
+                📍 {place.name}
+              </span>
+            ) : null}
             {quest.stamp ? (
               <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-steel">
                 스탬프 · {quest.stamp.name}
@@ -80,6 +96,12 @@ export function QuestCard({
               </span>
             ) : null}
           </div>
+
+          {rejected ? (
+            <p className="mt-2 line-clamp-1 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2 py-1 text-[10.5px] font-semibold text-rose-200">
+              반려 사유 · {submission?.reject_reason ?? '운영진 판단으로 반려되었습니다.'} — 눌러서 바로 재제출
+            </p>
+          ) : null}
         </div>
 
         <ChevronRightIcon className="mt-1 h-4 w-4 shrink-0 text-steel transition group-hover:translate-x-0.5 group-hover:text-white" />

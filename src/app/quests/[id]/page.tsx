@@ -6,6 +6,8 @@ import { useParams } from 'next/navigation';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { ImageCropModal } from '@/components/ImageCropModal';
+import { ImageViewer } from '@/components/ImageViewer';
+import { QuestMapLinks } from '@/components/QuestMapLinks';
 import { Alert, Badge, EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/components/ui';
 import { CameraIcon, CheckIcon, ChevronLeftIcon, LockIcon, UploadIcon, XIcon } from '@/components/icons';
 import { createProofUrl, getSupabase, PROOF_BUCKET, readableError } from '@/lib/supabase';
@@ -17,7 +19,7 @@ import {
   type Quest,
   type Submission,
 } from '@/lib/types';
-import { ddayLabel, formatDate, formatDateTime, formatPoints, percent } from '@/lib/utils';
+import { copyText, ddayLabel, formatDate, formatDateTime, formatPoints, percent } from '@/lib/utils';
 
 export default function QuestDetailPage() {
   return (
@@ -50,6 +52,7 @@ function QuestDetail() {
   const [busy, setBusy] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [autoCounts, setAutoCounts] = useState<{ done: number; total: number }>({ done: 0, total: 0 });
+  const [viewer, setViewer] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
 
   const galleryRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -221,6 +224,22 @@ function QuestDetail() {
     }
   };
 
+  const shareQuest = async () => {
+    if (!quest || typeof window === 'undefined') return;
+    const url = `${window.location.origin}/quests/${quest.id}`;
+    const text = `${quest.title} · RIDE QUEST 스탬프투어`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: quest.title, text, url });
+        return;
+      } catch {
+        return; // 사용자가 공유를 취소한 경우
+      }
+    }
+    const ok = await copyText(url);
+    setNotice(ok ? '퀘스트 링크를 복사했습니다. 동호회 단톡방에 붙여 넣어 보세요.' : '링크 복사에 실패했습니다.');
+  };
+
   const cancelPending = async () => {
     if (!activeSubmission || activeSubmission.status !== 'pending') return;
     if (!window.confirm('제출한 사진을 취소할까요? 검수 전에는 다시 제출할 수 있습니다.')) return;
@@ -263,9 +282,18 @@ function QuestDetail() {
 
   return (
     <div className="animate-fade-up space-y-5">
-      <Link href="/quests" className="inline-flex items-center gap-1 text-[12px] font-semibold text-steel hover:text-white">
-        <ChevronLeftIcon className="h-4 w-4" /> 퀘스트 목록
-      </Link>
+      <div className="flex items-center justify-between gap-2">
+        <Link href="/quests" className="inline-flex items-center gap-1 text-[12px] font-semibold text-steel hover:text-white">
+          <ChevronLeftIcon className="h-4 w-4" /> 퀘스트 목록
+        </Link>
+        <button
+          type="button"
+          onClick={() => void shareQuest()}
+          className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-bold text-white/80 transition hover:bg-white/[0.07]"
+        >
+          📤 공유
+        </button>
+      </div>
 
       {/* 헤더 */}
       <section className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-charcoal-900 p-5 shadow-card">
@@ -313,6 +341,9 @@ function QuestDetail() {
       {error ? <Alert tone="error">{error}</Alert> : null}
       {notice ? <Alert tone="success">{notice}</Alert> : null}
 
+      {/* 목적지 · 길찾기 */}
+      {!isAuto ? <QuestMapLinks quest={quest} /> : null}
+
       {/* 자동 달성 퀘스트 */}
       {isAuto ? (
         <section className="card-pad">
@@ -359,12 +390,24 @@ function QuestDetail() {
           </div>
 
           {imageUrls[activeSubmission.id] ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={imageUrls[activeSubmission.id]}
-              alt="제출한 인증 사진"
-              className="mt-3 max-h-80 w-full rounded-xl object-cover"
-            />
+            <button
+              type="button"
+              onClick={() =>
+                setViewer({
+                  src: imageUrls[activeSubmission.id],
+                  title: quest.title,
+                  subtitle: `${SUBMISSION_STATUS_LABEL[activeSubmission.status]} · ${formatDateTime(activeSubmission.created_at)}`,
+                })
+              }
+              className="relative mt-3 block w-full overflow-hidden rounded-xl"
+              aria-label="제출한 인증 사진 크게 보기"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={imageUrls[activeSubmission.id]} alt="제출한 인증 사진" className="max-h-80 w-full object-cover" />
+              <span className="absolute bottom-2 right-2 rounded-lg bg-black/65 px-2 py-1 text-[10px] font-bold text-white/90">
+                탭해서 크게 보기 ⤢
+              </span>
+            </button>
           ) : (
             <div className="mt-3 flex h-40 items-center justify-center rounded-xl bg-charcoal-950/60 text-[11px] text-steel">
               사진을 불러오는 중…
@@ -395,6 +438,17 @@ function QuestDetail() {
           <p className="mt-1 text-[11px] text-rose-200/60">
             반려된 사진은 다시 제출할 수 있습니다. 아래에서 새 사진을 올려 주세요.
           </p>
+          {closed ? null : (
+            <button
+              type="button"
+              onClick={() =>
+                document.getElementById('submit-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="mt-2.5 w-full rounded-xl bg-rose-500 py-2.5 text-[12px] font-extrabold text-white transition active:scale-[0.99]"
+            >
+              지금 다시 제출하기 ↓
+            </button>
+          )}
         </section>
       ) : null}
 
@@ -409,7 +463,7 @@ function QuestDetail() {
             </p>
           </section>
         ) : canSubmitMore ? (
-          <section className="card-pad">
+          <section className="card-pad scroll-mt-20" id="submit-form">
             <SectionHeader
               title={rejectedSubmission ? '사진 다시 제출' : '사진 인증하기'}
               subtitle="촬영한 사진은 800KB 이하로 자동 압축됩니다"
@@ -519,10 +573,26 @@ function QuestDetail() {
             {submissions.map((submission) => (
               <div key={submission.id} className="card flex items-center gap-3 p-3">
                 {imageUrls[submission.id] ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={imageUrls[submission.id]} alt="제출 사진" className="h-14 w-14 rounded-lg object-cover" />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setViewer({
+                        src: imageUrls[submission.id],
+                        title: quest.title,
+                        subtitle: `${SUBMISSION_STATUS_LABEL[submission.status]} · ${formatDateTime(submission.created_at)}`,
+                      })
+                    }
+                    className="relative shrink-0 overflow-hidden rounded-lg"
+                    aria-label="제출 사진 크게 보기"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={imageUrls[submission.id]} alt="제출 사진" className="h-14 w-14 object-cover" />
+                    <span className="absolute bottom-0 right-0 rounded-tl bg-black/60 px-1 text-[8px] font-bold text-white/90">
+                      ⤢
+                    </span>
+                  </button>
                 ) : (
-                  <div className="h-14 w-14 rounded-lg bg-charcoal-800" />
+                  <div className="h-14 w-14 shrink-0 rounded-lg bg-charcoal-800" />
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="text-[12px] font-semibold text-white">
@@ -563,7 +633,28 @@ function QuestDetail() {
           <li>· 승인 후 포인트와 스탬프가 자동 지급되며, 부정 인증 시 회수될 수 있습니다.</li>
           {latest?.status === 'revoked' ? <li className="text-rose-300">· 이전 승인이 취소된 이력이 있습니다.</li> : null}
         </ul>
+
+        <details className="mt-3 rounded-xl border border-white/[0.06] bg-charcoal-950/40 px-3 py-2.5">
+          <summary className="cursor-pointer list-none text-[11px] font-bold text-white/80">
+            📸 한 번에 승인받는 인증 사진 팁 보기
+          </summary>
+          <ul className="mt-2 space-y-1 text-[10.5px] leading-relaxed text-steel">
+            <li>· 오토바이 번호판이나 현장 표지판이 함께 나오면 확인이 빨라요.</li>
+            <li>· 해 질 무렵에는 하늘 대신 지면에 초점을 맞추면 사진이 또렷합니다.</li>
+            <li>· 흔들렸다 싶으면 그 자리에서 한 장 더! 반려보다 재촬영이 빠릅니다.</li>
+            <li>· 야경은 손전등으로 번호판을 잠깐 비춰 찍으면 잘 보입니다.</li>
+          </ul>
+        </details>
       </section>
+      {viewer ? (
+        <ImageViewer
+          src={viewer.src}
+          title={viewer.title}
+          subtitle={viewer.subtitle}
+          onClose={() => setViewer(null)}
+        />
+      ) : null}
+
       {cropFile ? (
         <ImageCropModal
           file={cropFile}
