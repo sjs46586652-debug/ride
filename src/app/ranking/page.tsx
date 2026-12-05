@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { Avatar, Badge, EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/components/ui';
-import { ChevronRightIcon, CrownIcon, TrophyIcon } from '@/components/icons';
+import { ChevronRightIcon, CrownIcon, FeedIcon, MedalIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
 import type { RankingRow, Season } from '@/lib/types';
 import { formatNumber, formatPoints, percent } from '@/lib/utils';
@@ -249,13 +249,16 @@ function Ranking() {
             {selectedSeason ? selectedSeason.title : '전체 누적'} 기준
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Link href="/hall-of-fame" className="btn-ghost px-2.5 py-2 text-[11px]">
-            <CrownIcon className="h-4 w-4 text-amber-300" /> 명예의 전당
+        <div className="flex items-center gap-1">
+          <Link href="/feed" aria-label="활동 피드" className="btn-ghost h-10 w-10 px-0">
+            <FeedIcon className="h-4 w-4 text-sky-300" />
           </Link>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-400/25 bg-amber-400/10">
-            <TrophyIcon className="h-5 w-5 text-amber-300" />
-          </div>
+          <Link href="/hall-of-fame" aria-label="명예의 전당" className="btn-ghost h-10 w-10 px-0">
+            <CrownIcon className="h-4 w-4 text-amber-300" />
+          </Link>
+          <Link href="/stamps" aria-label="스탬프 도감" className="btn-ghost h-10 w-10 px-0">
+            <MedalIcon className="h-4 w-4 text-emerald-300" />
+          </Link>
         </div>
       </header>
 
