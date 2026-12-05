@@ -232,7 +232,7 @@ function MyPageInner() {
             >
               <CameraIcon className="h-3.5 w-3.5" />
             </button>
-            <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={uploadAvatar} />
+            <input ref={avatarInputRef} type="file" accept="image/*" multiple className="hidden" onChange={uploadAvatar} />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
