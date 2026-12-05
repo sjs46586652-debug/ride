@@ -1204,6 +1204,24 @@ grant execute on function public.current_role_name() to authenticated;
 -- 로그인 전 회원가입 화면에서도 아이디 중복 확인 가능
 grant execute on function public.is_username_available(text) to anon, authenticated;
 
+-- 테이블 접근 권한 (RLS 정책으로 행 단위 제어)
+grant usage on schema public to anon, authenticated;
+grant select, insert, delete on public.profiles to authenticated;
+grant update (nickname, bike_model, avatar_url) on public.profiles to authenticated;
+grant select, insert, update, delete on
+  public.seasons,
+  public.quests,
+  public.stamps,
+  public.user_stamps,
+  public.achievements,
+  public.user_achievements,
+  public.submissions,
+  public.point_logs,
+  public.notices,
+  public.admin_logs,
+  public.notifications
+to authenticated;
+
 -- ---------------------------------------------------------------------------
 -- 8. Realtime (관리자 검수함 실시간 갱신)
 -- ---------------------------------------------------------------------------

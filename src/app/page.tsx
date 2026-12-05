@@ -102,9 +102,17 @@ function Dashboard() {
       return q.status === 'active' && days !== null && days <= 30 && !approvedQuestIds.has(q.id);
     });
     const myRank = data?.ranking.find((r) => r.user_id === profile?.id) ?? null;
+    const nextPhotoQuest =
+      activeQuests.find(
+        (q) =>
+          !approvedQuestIds.has(q.id) &&
+          q.type !== 'completion' &&
+          q.type !== 'cumulative'
+      ) ?? null;
 
     return {
       activeQuests,
+      nextPhotoQuest,
       closing: closing.slice(0, 3),
       progress: percent(activeQuests.filter((q) => approvedQuestIds.has(q.id)).length, activeQuests.length),
       done: activeQuests.filter((q) => approvedQuestIds.has(q.id)).length,
@@ -186,6 +194,24 @@ function Dashboard() {
           </div>
         </div>
       </section>
+
+      {/* ── 바로 사진 인증하기 ─────────────────────────── */}
+      <Link
+        href={derived.nextPhotoQuest ? `/quests/${derived.nextPhotoQuest.id}` : '/quests'}
+        className="flex items-center justify-between gap-3 rounded-2xl border border-ember-500/40 bg-gradient-to-r from-ember-500/20 via-ember-500/10 to-charcoal-900 px-4 py-3.5 shadow-card transition active:scale-[0.99]"
+      >
+        <div className="min-w-0">
+          <p className="text-[13.5px] font-extrabold text-white">📸 바로 사진 인증하기</p>
+          <p className="mt-0.5 truncate text-[11.5px] text-ember-200/90">
+            {derived.nextPhotoQuest
+              ? `추천: ${derived.nextPhotoQuest.title} (+${derived.nextPhotoQuest.points}P)`
+              : '진행 중인 퀘스트 목록에서 인증할 코스를 골라보세요'}
+          </p>
+        </div>
+        <span className="shrink-0 rounded-xl bg-ember-500 px-3.5 py-2 text-[12px] font-extrabold text-charcoal-950">
+          인증하기
+        </span>
+      </Link>
 
       {/* ── 마감 임박 ──────────────────────────────────── */}
       {derived.closing.length > 0 ? (
