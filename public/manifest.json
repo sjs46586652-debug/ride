@@ -1,0 +1,50 @@
+{
+  "name": "RIDE QUEST · 오토바이 스탬프투어",
+  "short_name": "RIDE QUEST",
+  "description": "라이딩하며 스탬프를 모으는 동호회 전용 스탬프투어",
+  "lang": "ko",
+  "dir": "ltr",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#0B0D10",
+  "theme_color": "#0B0D10",
+  "categories": ["travel", "sports", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "퀘스트",
+      "short_name": "퀘스트",
+      "url": "/quests",
+      "description": "진행 중인 퀘스트 보기"
+    },
+    {
+      "name": "스탬프 도감",
+      "short_name": "도감",
+      "url": "/stamps",
+      "description": "내 스탬프 컬렉션"
+    }
+  ]
+}

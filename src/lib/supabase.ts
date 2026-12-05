@@ -1,0 +1,98 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
+
+/** .env.local 에 Supabase 키가 채워져 있는지 여부 */
+export const isSupabaseConfigured =
+  supabaseUrl.startsWith('http') && supabaseAnonKey.length > 20;
+
+let client: SupabaseClient | null = null;
+
+/**
+ * 브라우저용 Supabase 싱글턴 클라이언트.
+ * 빌드 시점(SSR)에 환경 변수가 없어도 죽지 않도록 지연 생성합니다.
+ */
+export function getSupabase(): SupabaseClient {
+  if (!isSupabaseConfigured) {
+    throw new Error(
+      'Supabase 환경 변수가 설정되지 않았습니다. .env.example 을 참고해 NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY 를 채워 주세요.'
+    );
+  }
+  if (!client) {
+    client = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        storageKey: 'ride-quest-auth',
+        flowType: 'pkce',
+      },
+      global: {
+        headers: { 'x-application-name': 'ride-quest' },
+      },
+    });
+  }
+  return client;
+}
+
+/** 아이디(username) 기반 로그인용 가상 이메일 */
+export const AUTH_EMAIL_DOMAIN = 'ridequest.local';
+export function usernameToEmail(username: string): string {
+  return `${username.trim().toLowerCase()}@${AUTH_EMAIL_DOMAIN}`;
+}
+
+export const PROOF_BUCKET = 'quest-proofs';
+export const AVATAR_BUCKET = 'avatars';
+
+/** 비공개 버킷(quest-proofs)의 서명 URL 발급 (1시간) */
+export async function createProofUrl(path: string | null | undefined): Promise<string | null> {
+  if (!path) return null;
+  const supabase = getSupabase();
+  const { data, error } = await supabase.storage
+    .from(PROOF_BUCKET)
+    .createSignedUrl(path, 60 * 60);
+  if (error) return null;
+  return data.signedUrl;
+}
+
+/** 공개 버킷(avatars) URL */
+export function avatarPublicUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (path.startsWith('http')) return path;
+  const supabase = getSupabase();
+  return supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+/** Storage 에 업로드하고 파일 경로를 돌려줍니다. */
+export async function uploadProof(userId: string, questId: string, file: File): Promise<string> {
+  const supabase = getSupabase();
+  const ext = file.name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+  const path = `${userId}/${questId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+  const { error } = await supabase.storage.from(PROOF_BUCKET).upload(path, file, {
+    cacheControl: '3600',
+    contentType: file.type || 'image/jpeg',
+    upsert: false,
+  });
+  if (error) throw new Error(`사진 업로드 실패: ${error.message}`);
+  return path;
+}
+
+/** Supabase 오류 메시지를 사용자에게 보여줄 문장으로 변환 */
+export function readableError(error: unknown): string {
+  if (!error) return '알 수 없는 오류가 발생했습니다.';
+  const raw =
+    typeof error === 'string'
+      ? error
+      : typeof (error as { message?: unknown }).message === 'string'
+        ? (error as { message: string }).message
+        : JSON.stringify(error);
+
+  if (raw.includes('Invalid login credentials')) return '아이디 또는 비밀번호가 올바르지 않습니다.';
+  if (raw.includes('Email not confirmed')) return '이메일 확인이 켜져 있습니다. Supabase 설정에서 이메일 확인을 꺼 주세요.';
+  if (raw.includes('User already registered')) return '이미 사용 중인 아이디입니다.';
+  if (raw.includes('rate limit') || raw.includes('Too many requests')) return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+  if (raw.includes('Failed to fetch')) return '네트워크 연결을 확인해 주세요.';
+  return raw;
+}

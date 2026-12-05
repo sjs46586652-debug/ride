@@ -1,0 +1,792 @@
+'use client';
+
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useAuth } from '@/components/AuthProvider';
+import { Alert, Badge, EmptyState, SectionHeader } from '@/components/ui';
+import { PlusIcon } from '@/components/icons';
+import { getSupabase, readableError } from '@/lib/supabase';
+import {
+  QUEST_STATUS_LABEL,
+  QUEST_TYPE_LABEL,
+  type Notice,
+  type Quest,
+  type QuestStatus,
+  type QuestType,
+  type Season,
+  type Stamp,
+} from '@/lib/types';
+import { formatDate, formatDateTime, formatPoints } from '@/lib/utils';
+
+type Panel = 'seasons' | 'stamps' | 'quests' | 'notices';
+
+const PANELS: Array<{ id: Panel; label: string }> = [
+  { id: 'quests', label: '퀘스트' },
+  { id: 'seasons', label: '시즌' },
+  { id: 'stamps', label: '스탬프' },
+  { id: 'notices', label: '공지' },
+];
+
+const QUEST_TYPES: QuestType[] = ['visit', 'special_photo', 'completion', 'cumulative', 'event'];
+const QUEST_STATUSES: QuestStatus[] = ['upcoming', 'active', 'completed', 'ended'];
+
+export function ContentManager() {
+  const { profile } = useAuth();
+  const [panel, setPanel] = useState<Panel>('quests');
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [stamps, setStamps] = useState<Stamp[]>([]);
+  const [quests, setQuests] = useState<Quest[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const supabase = getSupabase();
+      const [seasonRes, stampRes, questRes, noticeRes] = await Promise.all([
+        supabase.from('seasons').select('*').order('start_date', { ascending: false }),
+        supabase.from('stamps').select('*').order('sort_order', { ascending: true }),
+        supabase.from('quests').select('*, stamp:stamps(*)').order('sort_order', { ascending: true }),
+        supabase.from('notices').select('*').order('created_at', { ascending: false }).limit(50),
+      ]);
+      setSeasons((seasonRes.data ?? []) as Season[]);
+      setStamps((stampRes.data ?? []) as Stamp[]);
+      setQuests((questRes.data ?? []) as Quest[]);
+      setNotices((noticeRes.data ?? []) as Notice[]);
+      setError(null);
+    } catch (err) {
+      setError(readableError(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const start = () => {
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+  };
+  const finish = async (message: string) => {
+    setNotice(message);
+    await load();
+    setBusy(false);
+  };
+  const fail = (err: unknown) => {
+    setError(readableError(err));
+    setBusy(false);
+  };
+
+  return (
+    <div className="space-y-4">
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      {notice ? <Alert tone="success">{notice}</Alert> : null}
+
+      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+        {PANELS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setPanel(item.id)}
+            className={`shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-bold transition ${
+              panel === item.id
+                ? 'border-ember-500/40 bg-ember-500/15 text-ember-300'
+                : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="skeleton h-40 w-full" />
+      ) : panel === 'quests' ? (
+        <QuestPanel
+          quests={quests}
+          seasons={seasons}
+          stamps={stamps}
+          busy={busy}
+          start={start}
+          finish={finish}
+          fail={fail}
+          reload={load}
+          createdBy={profile?.id ?? null}
+        />
+      ) : panel === 'seasons' ? (
+        <SeasonPanel
+          seasons={seasons}
+          busy={busy}
+          start={start}
+          finish={finish}
+          fail={fail}
+          reload={load}
+          createdBy={profile?.id ?? null}
+        />
+      ) : panel === 'stamps' ? (
+        <StampPanel seasons={seasons} stamps={stamps} busy={busy} start={start} finish={finish} fail={fail} reload={load} />
+      ) : (
+        <NoticePanel
+          notices={notices}
+          busy={busy}
+          start={start}
+          finish={finish}
+          fail={fail}
+          reload={load}
+          authorId={profile?.id ?? null}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── 공통 ─────────────────────────────────────────────────────
+function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+  return (
+    <div>
+      <label className="label">{label}</label>
+      {children}
+      {hint ? <p className="mt-1 text-[10px] text-steel">{hint}</p> : null}
+    </div>
+  );
+}
+
+interface PanelProps {
+  busy: boolean;
+  start: () => void;
+  finish: (message: string) => Promise<void>;
+  fail: (err: unknown) => void;
+  reload: () => Promise<void>;
+}
+
+function DeleteButton({ onClick, label = '삭제' }: { onClick: () => void; label?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-2 py-1 text-[10px] font-bold text-rose-300 hover:bg-rose-500/20"
+    >
+      {label}
+    </button>
+  );
+}
+
+// ── 시즌 ─────────────────────────────────────────────────────
+function SeasonPanel({
+  seasons,
+  busy,
+  start,
+  finish,
+  fail,
+  reload,
+  createdBy,
+}: PanelProps & { seasons: Season[]; createdBy: string | null }) {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [isCurrent, setIsCurrent] = useState(true);
+
+  const create = async () => {
+    if (!title.trim() || !startDate || !endDate) {
+      fail(new Error('시즌명과 기간을 입력해 주세요.'));
+      return;
+    }
+    if (new Date(endDate) < new Date(startDate)) {
+      fail(new Error('종료일이 시작일보다 빠릅니다.'));
+      return;
+    }
+    start();
+    try {
+      const supabase = getSupabase();
+      const { data, error: insertError } = await supabase
+        .from('seasons')
+        .insert({
+          title: title.trim(),
+          description: description.trim() || null,
+          start_date: startDate,
+          end_date: endDate,
+          is_current: false,
+          created_by: createdBy,
+        })
+        .select('id')
+        .single();
+      if (insertError) throw insertError;
+
+      if (isCurrent && data?.id) {
+        await supabase.from('seasons').update({ is_current: false }).neq('id', data.id).eq('is_current', true);
+        const { error: currentError } = await supabase
+          .from('seasons')
+          .update({ is_current: true })
+          .eq('id', data.id);
+        if (currentError) throw currentError;
+      }
+
+      setTitle('');
+      setDescription('');
+      setStartDate('');
+      setEndDate('');
+      await finish('시즌을 만들었습니다.');
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const setCurrent = async (season: Season) => {
+    if (!window.confirm(`"${season.title}" 을(를) 현재 시즌으로 지정할까요?`)) return;
+    start();
+    try {
+      const supabase = getSupabase();
+      await supabase.from('seasons').update({ is_current: false }).eq('is_current', true);
+      const { error: updateError } = await supabase.from('seasons').update({ is_current: true }).eq('id', season.id);
+      if (updateError) throw updateError;
+      await finish('현재 시즌을 변경했습니다.');
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const remove = async (season: Season) => {
+    if (!window.confirm(`"${season.title}" 시즌을 삭제할까요? 연결된 퀘스트는 시즌 없음으로 남습니다.`)) return;
+    start();
+    try {
+      const supabase = getSupabase();
+      const { error: deleteError } = await supabase.from('seasons').delete().eq('id', season.id);
+      if (deleteError) throw deleteError;
+      await finish('시즌을 삭제했습니다.');
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <section className="card-pad space-y-3">
+        <SectionHeader title="새 시즌 만들기" subtitle="기간과 이름을 정해 주세요" />
+        <Field label="시즌명">
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="2027 스프링 라이딩" />
+        </Field>
+        <Field label="설명">
+          <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="시즌 소개 문구" />
+        </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="시작일">
+            <input type="date" className="input" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          </Field>
+          <Field label="종료일">
+            <input type="date" className="input" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          </Field>
+        </div>
+        <label className="flex items-center gap-2 text-[12px] text-white/80">
+          <input
+            type="checkbox"
+            checked={isCurrent}
+            onChange={(e) => setIsCurrent(e.target.checked)}
+            className="h-4 w-4 rounded border-white/20 bg-charcoal-950 accent-ember-500"
+          />
+          만든 즉시 현재 시즌으로 지정
+        </label>
+        <button type="button" className="btn-primary w-full" onClick={() => void create()} disabled={busy}>
+          <PlusIcon className="h-4 w-4" /> 시즌 만들기
+        </button>
+      </section>
+
+      <section>
+        <SectionHeader title="시즌 목록" subtitle={`${seasons.length}개`} />
+        {seasons.length === 0 ? (
+          <EmptyState icon="📅" title="시즌이 없습니다" description="첫 시즌을 만들어 퀘스트를 연결하세요." />
+        ) : (
+          <div className="space-y-2">
+            {seasons.map((season) => (
+              <div key={season.id} className="card flex items-center gap-3 p-3.5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <p className="truncate text-[12.5px] font-bold text-white">{season.title}</p>
+                    {season.is_current ? <Badge tone="ember">현재</Badge> : null}
+                  </div>
+                  <p className="mt-0.5 text-[10.5px] text-steel">
+                    {formatDate(season.start_date)} ~ {formatDate(season.end_date)}
+                  </p>
+                </div>
+                {!season.is_current ? (
+                  <button
+                    type="button"
+                    onClick={() => void setCurrent(season)}
+                    className="rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] font-bold text-white/80 hover:bg-white/[0.07]"
+                  >
+                    현재로
+                  </button>
+                ) : null}
+                <DeleteButton onClick={() => void remove(season)} />
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// ── 스탬프 ───────────────────────────────────────────────────
+function StampPanel({
+  seasons,
+  stamps,
+  busy,
+  start,
+  finish,
+  fail,
+  reload,
+}: PanelProps & { seasons: Season[]; stamps: Stamp[] }) {
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [icon, setIcon] = useState('🏍️');
+  const [rarity, setRarity] = useState<Stamp['rarity']>('common');
+  const [seasonId, setSeasonId] = useState('');
+  const [description, setDescription] = useState('');
+  const [sortOrder, setSortOrder] = useState('0');
+
+  const create = async () => {
+    if (!code.trim() || !name.trim()) {
+      fail(new Error('스탬프 코드와 이름을 입력해 주세요.'));
+      return;
+    }
+    start();
+    try {
+      const supabase = getSupabase();
+      const { error: insertError } = await supabase.from('stamps').insert({
+        code: code.trim().toLowerCase().replace(/\s+/g, '_'),
+        name: name.trim(),
+        description: description.trim() || null,
+        icon: icon.trim() || '🏍️',
+        rarity,
+        season_id: seasonId || null,
+        sort_order: Number(sortOrder) || 0,
+      });
+      if (insertError) throw insertError;
+      setCode('');
+      setName('');
+      setDescription('');
+      await finish('스탬프를 만들었습니다.');
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const remove = async (stamp: Stamp) => {
+    if (!window.confirm(`"${stamp.name}" 스탬프를 삭제할까요?`)) return;
+    start();
+    try {
+      const supabase = getSupabase();
+      const { error: deleteError } = await supabase.from('stamps').delete().eq('id', stamp.id);
+      if (deleteError) throw deleteError;
+      await finish('스탬프를 삭제했습니다.');
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <section className="card-pad space-y-3">
+        <SectionHeader title="새 스탬프" subtitle="도감에 표시될 배지" />
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="코드 (영문)">
+            <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="stamp_haeundae" />
+          </Field>
+          <Field label="아이콘 (이모지)">
+            <input className="input" value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={4} />
+          </Field>
+        </div>
+        <Field label="이름">
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="해운대 해변" />
+        </Field>
+        <Field label="설명">
+          <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="인증 방법 안내" />
+        </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="희귀도">
+            <select className="input" value={rarity} onChange={(e) => setRarity(e.target.value as Stamp['rarity'])}>
+              <option value="common">일반</option>
+              <option value="rare">레어</option>
+              <option value="epic">에픽</option>
+              <option value="legendary">레전드</option>
+            </select>
+          </Field>
+          <Field label="정렬 순서">
+            <input type="number" className="input" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="시즌">
+          <select className="input" value={seasonId} onChange={(e) => setSeasonId(e.target.value)}>
+            <option value="">시즌 없음 (전체)</option>
+            {seasons.map((season) => (
+              <option key={season.id} value={season.id}>
+                {season.title}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <button type="button" className="btn-primary w-full" onClick={() => void create()} disabled={busy}>
+          <PlusIcon className="h-4 w-4" /> 스탬프 만들기
+        </button>
+      </section>
+
+      <section>
+        <SectionHeader title="스탬프 목록" subtitle={`${stamps.length}종`} />
+        <div className="grid grid-cols-2 gap-2">
+          {stamps.map((stamp) => (
+            <div key={stamp.id} className="card flex items-center gap-2 p-3">
+              <span className="text-xl">{stamp.icon}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[11.5px] font-bold text-white">{stamp.name}</p>
+                <p className="truncate text-[9.5px] text-steel">{stamp.code}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void remove(stamp)}
+                className="text-[10px] font-bold text-rose-300/80 hover:text-rose-200"
+              >
+                삭제
+              </button>
+            </div>
+          ))}
+        </div>
+        {stamps.length === 0 ? <EmptyState icon="🎫" title="스탬프가 없습니다" /> : null}
+      </section>
+    </div>
+  );
+}
+
+// ── 퀘스트 ───────────────────────────────────────────────────
+function QuestPanel({
+  quests,
+  seasons,
+  stamps,
+  busy,
+  start,
+  finish,
+  fail,
+  reload,
+  createdBy,
+}: PanelProps & { quests: Quest[]; seasons: Season[]; stamps: Stamp[]; createdBy: string | null }) {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [type, setType] = useState<QuestType>('visit');
+  const [status, setStatus] = useState<QuestStatus>('active');
+  const [points, setPoints] = useState('100');
+  const [stampId, setStampId] = useState('');
+  const [seasonId, setSeasonId] = useState('');
+  const [maxSubmissions, setMaxSubmissions] = useState('1');
+  const [targetCount, setTargetCount] = useState('');
+  const [startsAt, setStartsAt] = useState('');
+  const [endsAt, setEndsAt] = useState('');
+  const [sortOrder, setSortOrder] = useState('0');
+  const [isPublic, setIsPublic] = useState(true);
+
+  const create = async () => {
+    if (!title.trim()) {
+      fail(new Error('퀘스트 제목을 입력해 주세요.'));
+      return;
+    }
+    start();
+    try {
+      const supabase = getSupabase();
+      const { error: insertError } = await supabase.from('quests').insert({
+        title: title.trim(),
+        description: description.trim() || null,
+        type,
+        status,
+        points: Math.max(0, Number(points) || 0),
+        stamp_id: stampId || null,
+        season_id: seasonId || null,
+        max_submissions: Math.max(1, Number(maxSubmissions) || 1),
+        target_count: targetCount ? Math.max(1, Number(targetCount)) : null,
+        starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+        ends_at: endsAt ? new Date(endsAt).toISOString() : null,
+        sort_order: Number(sortOrder) || 0,
+        is_public: isPublic,
+        created_by: createdBy,
+      });
+      if (insertError) throw insertError;
+      setTitle('');
+      setDescription('');
+      setTargetCount('');
+      await finish('퀘스트를 만들었습니다.');
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const changeStatus = async (quest: Quest, next: QuestStatus) => {
+    start();
+    try {
+      const supabase = getSupabase();
+      const { error: updateError } = await supabase.from('quests').update({ status: next }).eq('id', quest.id);
+      if (updateError) throw updateError;
+      await finish(`"${quest.title}" 상태를 ${QUEST_STATUS_LABEL[next]}(으)로 변경했습니다.`);
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const remove = async (quest: Quest) => {
+    if (!window.confirm(`"${quest.title}" 퀘스트를 삭제할까요? 관련 제출물도 함께 삭제됩니다.`)) return;
+    start();
+    try {
+      const supabase = getSupabase();
+      const { error: deleteError } = await supabase.from('quests').delete().eq('id', quest.id);
+      if (deleteError) throw deleteError;
+      await finish('퀘스트를 삭제했습니다.');
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <section className="card-pad space-y-3">
+        <SectionHeader title="새 퀘스트" subtitle="유형·포인트·스탬프를 설정하세요" />
+        <Field label="제목">
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="해운대 야간 라이딩" />
+        </Field>
+        <Field label="설명">
+          <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="인증 방법을 적어 주세요" />
+        </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="유형">
+            <select className="input" value={type} onChange={(e) => setType(e.target.value as QuestType)}>
+              {QUEST_TYPES.map((value) => (
+                <option key={value} value={value}>
+                  {QUEST_TYPE_LABEL[value]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="상태">
+            <select className="input" value={status} onChange={(e) => setStatus(e.target.value as QuestStatus)}>
+              {QUEST_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {QUEST_STATUS_LABEL[value]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <Field label="포인트">
+            <input type="number" className="input" value={points} onChange={(e) => setPoints(e.target.value)} />
+          </Field>
+          <Field label="제출 한도">
+            <input type="number" className="input" value={maxSubmissions} onChange={(e) => setMaxSubmissions(e.target.value)} />
+          </Field>
+          <Field label="누적 목표">
+            <input type="number" className="input" value={targetCount} onChange={(e) => setTargetCount(e.target.value)} placeholder="-" />
+          </Field>
+        </div>
+        <Field label="스탬프" hint="완료 시 지급할 스탬프 (없으면 포인트만)">
+          <select className="input" value={stampId} onChange={(e) => setStampId(e.target.value)}>
+            <option value="">지급 안 함</option>
+            {stamps.map((stamp) => (
+              <option key={stamp.id} value={stamp.id}>
+                {stamp.icon} {stamp.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="시즌">
+          <select className="input" value={seasonId} onChange={(e) => setSeasonId(e.target.value)}>
+            <option value="">시즌 없음</option>
+            {seasons.map((season) => (
+              <option key={season.id} value={season.id}>
+                {season.title}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="시작 일시">
+            <input type="datetime-local" className="input" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+          </Field>
+          <Field label="마감 일시">
+            <input type="datetime-local" className="input" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+          </Field>
+        </div>
+        <div className="flex items-center justify-between">
+          <label className="flex items-center gap-2 text-[12px] text-white/80">
+            <input
+              type="checkbox"
+              checked={isPublic}
+              onChange={(e) => setIsPublic(e.target.checked)}
+              className="h-4 w-4 rounded border-white/20 bg-charcoal-950 accent-ember-500"
+            />
+            회원에게 공개
+          </label>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-steel">정렬</span>
+            <input
+              type="number"
+              className="w-20 rounded-lg border border-white/10 bg-charcoal-950/60 px-2 py-1.5 text-[12px] text-white outline-none"
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value)}
+            />
+          </div>
+        </div>
+        <button type="button" className="btn-primary w-full" onClick={() => void create()} disabled={busy}>
+          <PlusIcon className="h-4 w-4" /> 퀘스트 만들기
+        </button>
+      </section>
+
+      <section>
+        <SectionHeader title="퀘스트 목록" subtitle={`${quests.length}개`} />
+        <div className="space-y-2">
+          {quests.map((quest) => (
+            <div key={quest.id} className="card p-3">
+              <div className="flex items-start gap-2">
+                <span className="text-lg">{quest.stamp?.icon ?? '📍'}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="truncate text-[12.5px] font-bold text-white">{quest.title}</p>
+                    <Badge tone="gray">{QUEST_TYPE_LABEL[quest.type]}</Badge>
+                    <Badge tone={quest.status === 'active' ? 'green' : quest.status === 'upcoming' ? 'blue' : 'gray'}>
+                      {QUEST_STATUS_LABEL[quest.status]}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-steel">
+                    {formatPoints(quest.points)} · 한도 {quest.max_submissions}회
+                    {quest.ends_at ? ` · 마감 ${formatDateTime(quest.ends_at)}` : ''}
+                    {quest.is_public ? '' : ' · 비공개'}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-2 flex items-center gap-1.5">
+                <select
+                  className="rounded-lg border border-white/10 bg-charcoal-950 px-2 py-1 text-[10.5px] text-white/80 outline-none"
+                  value={quest.status}
+                  onChange={(e) => void changeStatus(quest, e.target.value as QuestStatus)}
+                  disabled={busy}
+                >
+                  {QUEST_STATUSES.map((value) => (
+                    <option key={value} value={value}>
+                      {QUEST_STATUS_LABEL[value]}
+                    </option>
+                  ))}
+                </select>
+                <DeleteButton onClick={() => void remove(quest)} />
+              </div>
+            </div>
+          ))}
+          {quests.length === 0 ? <EmptyState icon="🗺️" title="퀘스트가 없습니다" description="첫 퀘스트를 만들어 보세요." /> : null}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ── 공지 ─────────────────────────────────────────────────────
+function NoticePanel({
+  notices,
+  busy,
+  start,
+  finish,
+  fail,
+  reload,
+  authorId,
+}: PanelProps & { notices: Notice[]; authorId: string | null }) {
+  const [title, setTitle] = useState('');
+  const [content, setContent] = useState('');
+  const [pinned, setPinned] = useState(false);
+
+  const create = async () => {
+    if (!title.trim() || !content.trim()) {
+      fail(new Error('공지 제목과 내용을 입력해 주세요.'));
+      return;
+    }
+    start();
+    try {
+      const supabase = getSupabase();
+      const { error: insertError } = await supabase.from('notices').insert({
+        title: title.trim(),
+        content: content.trim(),
+        is_pinned: pinned,
+        author_id: authorId,
+      });
+      if (insertError) throw insertError;
+      setTitle('');
+      setContent('');
+      setPinned(false);
+      await finish('공지를 등록했습니다.');
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const remove = async (notice: Notice) => {
+    if (!window.confirm(`"${notice.title}" 공지를 삭제할까요?`)) return;
+    start();
+    try {
+      const supabase = getSupabase();
+      const { error: deleteError } = await supabase.from('notices').delete().eq('id', notice.id);
+      if (deleteError) throw deleteError;
+      await finish('공지를 삭제했습니다.');
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <section className="card-pad space-y-3">
+        <SectionHeader title="새 공지" subtitle="홈 화면에 노출됩니다" />
+        <Field label="제목">
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="이번 주 라이딩 안내" />
+        </Field>
+        <Field label="내용">
+          <textarea
+            className="input min-h-[120px] resize-none"
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="공지 내용을 입력하세요"
+          />
+        </Field>
+        <label className="flex items-center gap-2 text-[12px] text-white/80">
+          <input
+            type="checkbox"
+            checked={pinned}
+            onChange={(e) => setPinned(e.target.checked)}
+            className="h-4 w-4 rounded border-white/20 bg-charcoal-950 accent-ember-500"
+          />
+          상단 고정
+        </label>
+        <button type="button" className="btn-primary w-full" onClick={() => void create()} disabled={busy}>
+          <PlusIcon className="h-4 w-4" /> 공지 등록
+        </button>
+      </section>
+
+      <section>
+        <SectionHeader title="공지 목록" subtitle={`${notices.length}건`} />
+        <div className="space-y-2">
+          {notices.map((notice) => (
+            <div key={notice.id} className="card p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-[12.5px] font-bold text-white">
+                    {notice.is_pinned ? <Badge tone="ember">고정</Badge> : null}
+                    <span className="truncate">{notice.title}</span>
+                  </p>
+                  <p className="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-steel">{notice.content}</p>
+                  <p className="mt-1 text-[9.5px] text-steel/70">{formatDateTime(notice.created_at)}</p>
+                </div>
+                <DeleteButton onClick={() => void remove(notice)} />
+              </div>
+            </div>
+          ))}
+          {notices.length === 0 ? <EmptyState icon="📢" title="공지가 없습니다" /> : null}
+        </div>
+      </section>
+    </div>
+  );
+}

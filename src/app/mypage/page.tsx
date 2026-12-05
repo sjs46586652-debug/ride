@@ -1,0 +1,492 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import Link from 'next/link';
+import { RequireAuth } from '@/components/RequireAuth';
+import { useAuth } from '@/components/AuthProvider';
+import {
+  Alert,
+  Avatar,
+  Badge,
+  EmptyState,
+  ScreenLoader,
+  SectionHeader,
+  StatCard,
+} from '@/components/ui';
+import {
+  CameraIcon,
+  CheckIcon,
+  DownloadIcon,
+  LogOutIcon,
+  ShieldIcon,
+  TrophyIcon,
+} from '@/components/icons';
+import {
+  AVATAR_BUCKET,
+  createProofUrl,
+  getSupabase,
+  readableError,
+} from '@/lib/supabase';
+import { compressImage, formatBytes } from '@/lib/compressImage';
+import {
+  ROLE_LABEL,
+  SUBMISSION_STATUS_LABEL,
+  type AppNotification,
+  type PointLog,
+  type Quest,
+  type Submission,
+  type UserStamp,
+} from '@/lib/types';
+import { formatDate, formatDateTime, formatPoints, isAdmin, timeAgo } from '@/lib/utils';
+
+export default function MyPage() {
+  return (
+    <RequireAuth>
+      <MyPageInner />
+    </RequireAuth>
+  );
+}
+
+function MyPageInner() {
+  const { profile, refreshProfile, signOut } = useAuth();
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [images, setImages] = useState<Record<string, string>>({});
+  const [pointLogs, setPointLogs] = useState<PointLog[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [stampCount, setStampCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [nickname, setNickname] = useState('');
+  const [bikeModel, setBikeModel] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async () => {
+    if (!profile) return;
+    try {
+      const supabase = getSupabase();
+      const [subsRes, logsRes, notifRes, stampsRes] = await Promise.all([
+        supabase
+          .from('submissions')
+          .select('*, quest:quests(id, title, points, type, stamp_id)')
+          .eq('user_id', profile.id)
+          .order('created_at', { ascending: false })
+          .limit(30),
+        supabase
+          .from('point_logs')
+          .select('*')
+          .eq('user_id', profile.id)
+          .order('created_at', { ascending: false })
+          .limit(30),
+        supabase
+          .from('notifications')
+          .select('*')
+          .eq('user_id', profile.id)
+          .order('created_at', { ascending: false })
+          .limit(30),
+        supabase.from('user_stamps').select('id', { count: 'exact', head: true }).eq('user_id', profile.id),
+      ]);
+
+      setSubmissions((subsRes.data ?? []) as Submission[]);
+      setPointLogs((logsRes.data ?? []) as PointLog[]);
+      setNotifications((notifRes.data ?? []) as AppNotification[]);
+      setStampCount(stampsRes.count ?? 0);
+
+      const pairs = await Promise.all(
+        ((subsRes.data ?? []) as Submission[]).map(async (submission) => {
+          const url = await createProofUrl(submission.image_path);
+          return [submission.id, url] as const;
+        })
+      );
+      setImages(Object.fromEntries(pairs.filter(([, url]) => Boolean(url)) as Array<[string, string]>));
+      setError(null);
+    } catch (err) {
+      setError(readableError(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    setNickname(profile?.nickname ?? '');
+    setBikeModel(profile?.bike_model ?? '');
+  }, [profile?.nickname, profile?.bike_model]);
+
+  const unreadCount = useMemo(() => notifications.filter((n) => !n.read_at).length, [notifications]);
+
+  const saveProfile = async () => {
+    if (!profile) return;
+    if (nickname.trim().length < 2) {
+      setError('닉네임은 2자 이상이어야 합니다.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = getSupabase();
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ nickname: nickname.trim(), bike_model: bikeModel.trim() || null })
+        .eq('id', profile.id);
+      if (updateError) throw updateError;
+      await refreshProfile();
+      setNotice('프로필이 저장되었습니다.');
+    } catch (err) {
+      setError(readableError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const uploadAvatar = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !profile) return;
+    setUploadingAvatar(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const compressed = await compressImage(file, { maxBytes: 300 * 1024, maxDimension: 600 });
+      const supabase = getSupabase();
+      const path = `${profile.id}/avatar-${Date.now()}.jpg`;
+      const { error: uploadError } = await supabase.storage
+        .from(AVATAR_BUCKET)
+        .upload(path, compressed.file, { contentType: 'image/jpeg', upsert: true, cacheControl: '3600' });
+      if (uploadError) throw uploadError;
+
+      const { data: publicUrl } = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path);
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: publicUrl.publicUrl })
+        .eq('id', profile.id);
+      if (updateError) throw updateError;
+
+      await refreshProfile();
+      setNotice(`프로필 사진을 변경했습니다. (${formatBytes(compressed.compressedSize)})`);
+    } catch (err) {
+      setError(readableError(err));
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const markAllRead = async () => {
+    try {
+      const supabase = getSupabase();
+      const { error: rpcError } = await supabase.rpc('mark_notifications_read', { p_ids: null });
+      if (rpcError) throw rpcError;
+      setNotifications((prev) => prev.map((item) => ({ ...item, read_at: item.read_at ?? new Date().toISOString() })));
+    } catch (err) {
+      setError(readableError(err));
+    }
+  };
+
+  const signOutWithConfirm = async () => {
+    if (!window.confirm('로그아웃할까요?')) return;
+    await signOut();
+    window.location.href = '/auth';
+  };
+
+  if (loading) return <ScreenLoader label="내 정보 불러오는 중…" />;
+
+  const approvedCount = submissions.filter((s) => s.status === 'approved').length;
+  const rejectedCount = submissions.filter((s) => s.status === 'rejected').length;
+
+  return (
+    <div className="animate-fade-up space-y-5">
+      <header className="flex items-end justify-between">
+        <div>
+          <p className="text-[11px] font-bold tracking-[0.2em] text-ember-500/90">MY GARAGE</p>
+          <h1 className="mt-1 text-xl font-extrabold tracking-tight text-white">마이페이지</h1>
+        </div>
+        {profile && isAdmin(profile.role) ? (
+          <Link href="/admin" className="btn-ghost px-3 py-2 text-[11.5px]">
+            <ShieldIcon className="h-4 w-4" /> 관리자
+          </Link>
+        ) : null}
+      </header>
+
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      {notice ? <Alert tone="success">{notice}</Alert> : null}
+
+      {/* 프로필 카드 */}
+      <section className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-charcoal-900 p-5 shadow-card">
+        <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-ember-500/15 blur-3xl" />
+        <div className="relative flex items-center gap-4">
+          <div className="relative">
+            <Avatar nickname={profile?.nickname} src={profile?.avatar_url} size={64} ring />
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              disabled={uploadingAvatar}
+              className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-charcoal-950 bg-ember-500 text-charcoal-950 shadow"
+              aria-label="프로필 사진 변경"
+            >
+              <CameraIcon className="h-3.5 w-3.5" />
+            </button>
+            <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={uploadAvatar} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <p className="truncate text-base font-extrabold text-white">{profile?.nickname}</p>
+              <Badge tone={profile?.role === 'member' ? 'gray' : 'ember'}>{ROLE_LABEL[profile?.role ?? 'member']}</Badge>
+            </div>
+            <p className="mt-0.5 truncate text-[11.5px] text-steel">@{profile?.username}</p>
+            <p className="mt-1 truncate text-[11.5px] text-steel">🏍️ {profile?.bike_model ?? '기종 미등록'}</p>
+            <p className="mt-1 text-[10.5px] text-steel/70">가입 {formatDate(profile?.created_at)}</p>
+          </div>
+        </div>
+
+        {uploadingAvatar ? <p className="relative mt-3 text-[11px] text-ember-300">프로필 사진 업로드 중…</p> : null}
+
+        <div className="relative mt-4 grid grid-cols-3 gap-2">
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-2 py-2.5 text-center">
+            <p className="text-[10px] text-steel">포인트</p>
+            <p className="mt-0.5 text-[15px] font-extrabold text-ember-300">{formatPoints(profile?.points)}</p>
+          </div>
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-2 py-2.5 text-center">
+            <p className="text-[10px] text-steel">스탬프</p>
+            <p className="mt-0.5 text-[15px] font-extrabold text-white">{stampCount}</p>
+          </div>
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-2 py-2.5 text-center">
+            <p className="text-[10px] text-steel">승인 인증</p>
+            <p className="mt-0.5 text-[15px] font-extrabold text-white">{approvedCount}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* 프로필 수정 */}
+      <section className="card-pad">
+        <SectionHeader title="프로필 수정" subtitle="닉네임과 기종은 언제든 바꿀 수 있어요" />
+        <div className="space-y-3">
+          <div>
+            <label className="label" htmlFor="mypage-nickname">닉네임</label>
+            <input
+              id="mypage-nickname"
+              className="input"
+              value={nickname}
+              onChange={(event) => setNickname(event.target.value)}
+              maxLength={20}
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="mypage-bike">오토바이 기종</label>
+            <input
+              id="mypage-bike"
+              className="input"
+              value={bikeModel}
+              onChange={(event) => setBikeModel(event.target.value)}
+              placeholder="예: 야마하 MT-07"
+              maxLength={40}
+            />
+          </div>
+          <button type="button" className="btn-primary w-full" onClick={saveProfile} disabled={saving}>
+            {saving ? '저장 중…' : '저장'}
+          </button>
+        </div>
+      </section>
+
+      {/* 내 제출 내역 */}
+      <section>
+        <SectionHeader
+          title="내 제출 내역"
+          subtitle={`최근 ${submissions.length}건 · 반려 ${rejectedCount}건`}
+          action={
+            <Link href="/quests" className="text-[11px] font-semibold text-steel hover:text-white">
+              퀘스트
+            </Link>
+          }
+        />
+        {submissions.length === 0 ? (
+          <EmptyState icon="📷" title="제출한 사진이 없습니다" description="퀘스트에 참여하면 이곳에 기록이 쌓입니다." />
+        ) : (
+          <div className="space-y-2">
+            {submissions.map((submission) => {
+              const quest = submission.quest as Quest | undefined;
+              return (
+                <div key={submission.id} className="card p-3">
+                  <div className="flex items-start gap-3">
+                    {images[submission.id] ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={images[submission.id]}
+                        alt="제출 사진"
+                        className="h-16 w-16 shrink-0 rounded-lg object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-charcoal-800 text-[10px] text-steel">
+                        사진
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="line-clamp-1 text-[12.5px] font-bold text-white">
+                          {quest?.title ?? '삭제된 퀘스트'}
+                        </p>
+                        <Badge
+                          tone={
+                            submission.status === 'approved'
+                              ? 'green'
+                              : submission.status === 'pending'
+                                ? 'blue'
+                                : submission.status === 'rejected'
+                                  ? 'red'
+                                  : 'gray'
+                          }
+                        >
+                          {SUBMISSION_STATUS_LABEL[submission.status]}
+                        </Badge>
+                      </div>
+                      <p className="mt-0.5 text-[10.5px] text-steel">
+                        {formatDateTime(submission.created_at)}
+                        {quest ? ` · ${formatPoints(quest.points)}` : ''}
+                      </p>
+                      {submission.reject_reason ? (
+                        <p className="mt-1.5 rounded-lg border border-rose-500/20 bg-rose-500/[0.08] px-2 py-1 text-[10.5px] leading-relaxed text-rose-200">
+                          반려 사유 · {submission.reject_reason}
+                        </p>
+                      ) : null}
+                      {submission.status === 'rejected' && quest ? (
+                        <Link
+                          href={`/quests/${submission.quest_id}`}
+                          className="mt-1.5 inline-flex items-center gap-1 text-[10.5px] font-bold text-ember-300 hover:text-ember-200"
+                        >
+                          다시 제출하기 →
+                        </Link>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 포인트 내역 */}
+      <section>
+        <SectionHeader title="포인트 내역" subtitle="최근 30건" />
+        {pointLogs.length === 0 ? (
+          <div className="card px-4 py-6 text-center text-[11.5px] text-steel">포인트 변동 내역이 없습니다.</div>
+        ) : (
+          <div className="card divide-y divide-white/[0.05]">
+            {pointLogs.map((log) => (
+              <div key={log.id} className="flex items-center gap-3 px-4 py-3">
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] ${
+                    log.amount >= 0 ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'
+                  }`}
+                >
+                  {log.amount >= 0 ? '+' : '−'}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12px] font-semibold text-white/90">
+                    {log.reason ?? (log.type === 'revoke' ? '포인트 회수' : '포인트 적립')}
+                  </p>
+                  <p className="text-[10px] text-steel">{formatDateTime(log.created_at)}</p>
+                </div>
+                <div className="text-right">
+                  <p className={`text-[12.5px] font-extrabold ${log.amount >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                    {log.amount >= 0 ? '+' : ''}
+                    {log.amount}P
+                  </p>
+                  {log.balance_after !== null ? (
+                    <p className="text-[9.5px] text-steel">잔액 {log.balance_after}P</p>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 알림 */}
+      <section id="notifications" className="scroll-mt-20">
+        <SectionHeader
+          title="알림"
+          subtitle={unreadCount > 0 ? `읽지 않은 알림 ${unreadCount}건` : '모두 읽었습니다'}
+          action={
+            unreadCount > 0 ? (
+              <button
+                type="button"
+                onClick={markAllRead}
+                className="flex items-center gap-1 text-[11px] font-semibold text-ember-300 hover:text-ember-200"
+              >
+                <CheckIcon className="h-3.5 w-3.5" /> 모두 읽음
+              </button>
+            ) : null
+          }
+        />
+        {notifications.length === 0 ? (
+          <div className="card px-4 py-6 text-center text-[11.5px] text-steel">알림이 없습니다.</div>
+        ) : (
+          <div className="space-y-2">
+            {notifications.map((item) => (
+              <div
+                key={item.id}
+                className={`rounded-2xl border p-3.5 ${
+                  item.read_at
+                    ? 'border-white/[0.05] bg-white/[0.015]'
+                    : 'border-ember-500/25 bg-ember-500/[0.06]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-[12px] font-bold text-white/90">{item.title}</p>
+                  <span className="shrink-0 text-[10px] text-steel">{timeAgo(item.created_at)}</span>
+                </div>
+                {item.body ? <p className="mt-1 text-[11.5px] leading-relaxed text-steel">{item.body}</p> : null}
+                {item.link ? (
+                  <Link href={item.link} className="mt-1.5 inline-block text-[10.5px] font-bold text-ember-300">
+                    확인하기 →
+                  </Link>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 요약 + 앱 정보 */}
+      <section className="grid grid-cols-2 gap-2">
+        <StatCard label="총 제출" value={submissions.length} unit="건" />
+        <StatCard label="반려" value={rejectedCount} unit="건" icon={<TrophyIcon className="h-4 w-4" />} />
+      </section>
+
+      <section className="card-pad space-y-3">
+        <p className="text-[12px] font-bold text-white">앱 설치</p>
+        <p className="text-[11px] leading-relaxed text-steel">
+          홈 화면에 추가하면 앱처럼 전체 화면으로 실행됩니다.
+          <br />
+          iPhone: 공유 → <span className="text-white/80">홈 화면에 추가</span> / Android: 메뉴 →{' '}
+          <span className="text-white/80">앱 설치</span>
+        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="btn-ghost flex-1 text-[12px]"
+            onClick={() => {
+              if (typeof window !== 'undefined') window.print();
+            }}
+          >
+            <DownloadIcon className="h-4 w-4" /> 내 정보 인쇄
+          </button>
+          <button type="button" className="btn-danger flex-1 text-[12px]" onClick={signOutWithConfirm}>
+            <LogOutIcon className="h-4 w-4" /> 로그아웃
+          </button>
+        </div>
+      </section>
+
+      <p className="pb-2 text-center text-[10px] leading-relaxed text-steel/70">
+        RIDE QUEST v1.0 · 안전 장비 착용, 안전 운전 🏍️
+      </p>
+    </div>
+  );
+}
