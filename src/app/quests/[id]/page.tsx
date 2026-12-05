@@ -417,7 +417,13 @@ function QuestDetail() {
               className="hidden"
               onChange={handlePick}
             />
-            <input ref={galleryRef} type="file" accept="image/*" className="hidden" onChange={handlePick} />
+            <input
+              ref={galleryRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/*"
+              className="hidden"
+              onChange={handlePick}
+            />
 
             {selected ? (
               <div className="overflow-hidden rounded-2xl border border-white/10">
@@ -463,6 +469,11 @@ function QuestDetail() {
                 </button>
               </div>
             )}
+            {!selected ? (
+              <p className="mt-2 text-[10.5px] text-steel/80">
+                💡 안드로이드에서 &apos;파일&apos;이 뜨면 상단 [≡ → 갤러리] 또는 [사진]을 누르면 사진첩이 바로 열려요.
+              </p>
+            ) : null}
 
             {compressing ? <p className="mt-2 text-[11px] text-ember-300">사진 최적화 중…</p> : null}
 
