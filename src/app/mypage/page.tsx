@@ -234,7 +234,11 @@ function MyPageInner() {
             <button
               type="button"
               onClick={() => {
-                if (profile?.avatar_url) setShowAvatarFull(true);
+                if (profile?.avatar_url) {
+                  setShowAvatarFull(true);
+                } else {
+                  setNotice('먼저 오른쪽 아래 카메라 버튼을 눌러 프로필 사진을 등록해 주세요.');
+                }
               }}
               className="block rounded-full"
               aria-label="프로필 사진 전체화면 보기"
