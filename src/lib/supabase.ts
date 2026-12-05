@@ -7,6 +7,38 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
 export const isSupabaseConfigured =
   supabaseUrl.startsWith('http') && supabaseAnonKey.length > 20;
 
+export const AUTO_LOGIN_KEY = 'rq_auto_login';
+export const SAVED_ID_KEY = 'rq_saved_username';
+export const REMEMBER_ID_KEY = 'rq_remember_id';
+
+function createAdaptiveAuthStorage() {
+  return {
+    getItem(key: string): string | null {
+      if (typeof window === 'undefined') return null;
+      const useLocal = window.localStorage.getItem(AUTO_LOGIN_KEY) !== 'false';
+      return useLocal
+        ? window.localStorage.getItem(key) ?? window.sessionStorage.getItem(key)
+        : window.sessionStorage.getItem(key);
+    },
+    setItem(key: string, value: string): void {
+      if (typeof window === 'undefined') return;
+      const useLocal = window.localStorage.getItem(AUTO_LOGIN_KEY) !== 'false';
+      if (useLocal) {
+        window.localStorage.setItem(key, value);
+        window.sessionStorage.removeItem(key);
+      } else {
+        window.sessionStorage.setItem(key, value);
+        window.localStorage.removeItem(key);
+      }
+    },
+    removeItem(key: string): void {
+      if (typeof window === 'undefined') return;
+      window.localStorage.removeItem(key);
+      window.sessionStorage.removeItem(key);
+    },
+  };
+}
+
 let client: SupabaseClient | null = null;
 
 /**
@@ -26,6 +58,7 @@ export function getSupabase(): SupabaseClient {
         autoRefreshToken: true,
         detectSessionInUrl: true,
         storageKey: 'ride-quest-auth',
+        storage: createAdaptiveAuthStorage(),
         flowType: 'pkce',
       },
       global: {
