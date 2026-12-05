@@ -4,6 +4,7 @@ import { AuthProvider } from '@/components/AuthProvider';
 import { TopBar } from '@/components/TopBar';
 import { BottomNav } from '@/components/BottomNav';
 import { ServiceWorkerRegister } from '@/components/ServiceWorkerRegister';
+import { AchievementCelebrationHost } from '@/components/AchievementCelebrationHost';
 
 export const metadata: Metadata = {
   title: {
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <TopBar />
           <main className="mx-auto w-full max-w-2xl px-4 pb-32 pt-4 sm:px-5">{children}</main>
           <BottomNav />
+          <AchievementCelebrationHost />
           <ServiceWorkerRegister />
         </AuthProvider>
       </body>

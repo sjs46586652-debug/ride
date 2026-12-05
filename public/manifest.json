@@ -41,6 +41,18 @@
       "description": "진행 중인 퀘스트 보기"
     },
     {
+      "name": "활동 피드",
+      "short_name": "피드",
+      "url": "/feed",
+      "description": "라이더들의 최근 활동"
+    },
+    {
+      "name": "명예의 전당",
+      "short_name": "명예전당",
+      "url": "/hall-of-fame",
+      "description": "역대 수상 기록"
+    },
+    {
       "name": "스탬프 도감",
       "short_name": "도감",
       "url": "/stamps",

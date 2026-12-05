@@ -182,3 +182,56 @@ export function RouteIcon({ className = base, strokeWidth = 1.8 }: IconProps) {
     </svg>
   );
 }
+
+export function MedalIcon({ className = base, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M8 3h8l-3 7h-2z" />
+      <circle cx="12" cy="15" r="6" />
+      <path d="m12 12.5 2 1.4-.6 2.3h-2.8l-.6-2.3z" />
+    </svg>
+  );
+}
+
+export function HeartIcon({ className = base, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M12 20s-7.5-4.6-7.5-9.4A4.1 4.1 0 0 1 12 8a4.1 4.1 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z" />
+    </svg>
+  );
+}
+
+export function ChatIcon({ className = base, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M20 12a7.5 7.5 0 0 1-11 6.7L4 20l1.3-4.9A7.5 7.5 0 1 1 20 12Z" />
+    </svg>
+  );
+}
+
+export function FlagIcon({ className = base, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M5 21V4" />
+      <path d="M5 5h11l-1.5 4L16 13H5" />
+    </svg>
+  );
+}
+
+export function CrownIcon({ className = base, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M3 8l3.5 3L12 5l5.5 6L21 8l-1.6 10H4.6z" />
+      <path d="M4.6 21h14.8" />
+    </svg>
+  );
+}
+
+export function FeedIcon({ className = base, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="M8 9h8M8 13h8M8 17h4" />
+    </svg>
+  );
+}

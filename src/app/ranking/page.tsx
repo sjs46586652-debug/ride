@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { Avatar, Badge, EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/components/ui';
-import { TrophyIcon } from '@/components/icons';
+import { ChevronRightIcon, CrownIcon, TrophyIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
 import type { RankingRow, Season } from '@/lib/types';
 import { formatNumber, formatPoints, percent } from '@/lib/utils';
@@ -14,6 +15,52 @@ export default function RankingPage() {
     <RequireAuth>
       <Ranking />
     </RequireAuth>
+  );
+}
+
+/** 지난달 대비 순위 변동 (▲ 상승 / ▼ 하락 / - 유지 / 신규 진입) */
+function RankDelta({ row, withLabel = false }: { row: RankingRow; withLabel?: boolean }) {
+  const label = withLabel ? <span className="text-[9.5px] font-semibold text-steel">지난달 대비 </span> : null;
+
+  if (row.is_new_entry) {
+    return (
+      <span className="inline-flex items-center gap-1">
+        {label}
+        <span className="rounded-full border border-ember-500/30 bg-ember-500/10 px-1.5 py-0.5 text-[9.5px] font-extrabold text-ember-300">
+          신규 진입
+        </span>
+      </span>
+    );
+  }
+  if (row.rank_delta === null || row.rank_delta === undefined) {
+    return (
+      <span className="inline-flex items-center gap-1">
+        {label}
+        <span className="text-[10px] font-bold text-steel">-</span>
+      </span>
+    );
+  }
+  if (row.rank_delta > 0) {
+    return (
+      <span className="inline-flex items-center gap-1">
+        {label}
+        <span className="text-[10.5px] font-extrabold text-emerald-300">▲ {row.rank_delta}</span>
+      </span>
+    );
+  }
+  if (row.rank_delta < 0) {
+    return (
+      <span className="inline-flex items-center gap-1">
+        {label}
+        <span className="text-[10.5px] font-extrabold text-rose-300">▼ {Math.abs(row.rank_delta)}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1">
+      {label}
+      <span className="text-[10.5px] font-extrabold text-steel">-</span>
+    </span>
   );
 }
 
@@ -56,12 +103,39 @@ function Ranking() {
     setLoading(true);
     try {
       const supabase = getSupabase();
-      const { data, error: rpcError } = await supabase.rpc('get_ranking', {
+      const { data, error: rpcError } = await supabase.rpc('get_ranking_v2', {
         p_season_id: seasonId,
       });
-      if (rpcError) throw rpcError;
-      setRows((data ?? []) as RankingRow[]);
-      setError(null);
+
+      if (!rpcError && Array.isArray(data)) {
+        setRows(data as RankingRow[]);
+        setError(null);
+        return;
+      }
+
+      // v2 마이그레이션 전 환경 — 기존 랭킹으로 대체 표시
+      const { data: legacy, error: legacyError } = await supabase.rpc('get_ranking', {
+        p_season_id: seasonId,
+      });
+      if (legacyError) throw legacyError;
+      const mapped = ((legacy ?? []) as Array<Record<string, unknown>>).map((row) => ({
+        rank_no: Number(row.rank_no ?? 0),
+        dense_rank_no: Number(row.rank_no ?? 0),
+        user_id: String(row.user_id ?? ''),
+        nickname: String(row.nickname ?? ''),
+        avatar_url: (row.avatar_url as string | null) ?? null,
+        bike_model: (row.bike_model as string | null) ?? null,
+        points: Number(row.points ?? 0),
+        monthly_points: 0,
+        stamp_count: Number(row.stamp_count ?? 0),
+        quest_count: Number(row.quest_count ?? 0),
+        prev_rank: null,
+        rank_delta: null,
+        is_new_entry: false,
+        profile_public: true,
+      })) as RankingRow[];
+      setRows(mapped);
+      setError('순위 변동·이번 달 포인트는 v2 DB 마이그레이션 실행 후 표시됩니다.');
     } catch (err) {
       setError(readableError(err));
     } finally {
@@ -72,6 +146,12 @@ function Ranking() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const rankCounts = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const row of rows) map.set(row.rank_no, (map.get(row.rank_no) ?? 0) + 1);
+    return map;
+  }, [rows]);
 
   const bikeNameOf = (row: RankingRow) => (row.bike_model ?? '').trim() || '기종 미등록';
 
@@ -88,29 +168,44 @@ function Ranking() {
 
   const myRow = rows.find((row) => row.user_id === profile?.id) ?? null;
   const myIndex = myRow ? rows.findIndex((row) => row.user_id === myRow.user_id) : -1;
-  const aboveRow = myIndex > 0 ? rows[myIndex - 1] : null;
-  const belowRow = myIndex >= 0 && myIndex < rows.length - 1 ? rows[myIndex + 1] : null;
+  const myTieCount = myRow ? rankCounts.get(myRow.rank_no) ?? 1 : 0;
+
+  const aboveRow =
+    myRow && myIndex > 0
+      ? [...rows.slice(0, myIndex)].reverse().find((row) => row.rank_no < myRow.rank_no) ?? null
+      : null;
+  const belowRow =
+    myRow && myIndex >= 0
+      ? rows.slice(myIndex + 1).find((row) => row.rank_no > myRow.rank_no) ?? null
+      : null;
 
   const pointGap = myRow && aboveRow ? Number(aboveRow.points) - Number(myRow.points) : 0;
+  const downGap = myRow && belowRow ? Number(myRow.points) - Number(belowRow.points) : 0;
   const stampGap = myRow && aboveRow ? Number(aboveRow.stamp_count) - Number(myRow.stamp_count) : 0;
   const chasePercent =
-    myRow && aboveRow
-      ? percent(Number(myRow.points), Math.max(1, Number(aboveRow.points)))
+    myRow && aboveRow && Number(aboveRow.points) > 0
+      ? percent(Number(myRow.points), Number(aboveRow.points))
       : 100;
 
   const chaseHeadline = (() => {
     if (!myRow) return null;
-    if (myRow.rank_no === 1) return '1위 유지 중! 👑';
+    if (myRow.rank_no === 1) {
+      if (myTieCount > 1) return `공동 1위 (${myTieCount}명) 👑`;
+      return '1위 유지 중! 👑';
+    }
     if (!aboveRow) return null;
+    if (pointGap === 0) return `공동 ${myRow.rank_no}위 · ${aboveRow.nickname}와 동점`;
     return `앞 순위 ${aboveRow.nickname}까지 ${formatNumber(pointGap)}P`;
   })();
 
   const chaseSub = (() => {
     if (!myRow) return null;
+    if (myTieCount > 1) {
+      return `동점 ${myTieCount}명 · 스탬프 수 → 가입일 순으로 순위가 갈립니다 (현재 스탬프 ${myRow.stamp_count}개)`;
+    }
     if (myRow.rank_no === 1) {
       if (!belowRow) return '아직 추격자가 없습니다. 이 페이스 그대로!';
-      const lead = Math.max(0, Number(myRow.points) - Number(belowRow.points));
-      return `2위 ${belowRow.nickname}와 ${formatNumber(lead)}P 차 — 오늘 한 곳만 더 인증하면 더 벌어집니다`;
+      return `2위 ${belowRow.nickname}와 ${formatNumber(downGap)}P 차 — 오늘 한 곳만 더 인증하면 더 벌어집니다`;
     }
     if (!aboveRow) return null;
     if (pointGap > 0) {
@@ -154,12 +249,16 @@ function Ranking() {
             {selectedSeason ? selectedSeason.title : '전체 누적'} 기준
           </p>
         </div>
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-400/25 bg-amber-400/10">
-          <TrophyIcon className="h-5 w-5 text-amber-300" />
+        <div className="flex items-center gap-2">
+          <Link href="/hall-of-fame" className="btn-ghost px-2.5 py-2 text-[11px]">
+            <CrownIcon className="h-4 w-4 text-amber-300" /> 명예의 전당
+          </Link>
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-400/25 bg-amber-400/10">
+            <TrophyIcon className="h-5 w-5 text-amber-300" />
+          </div>
         </div>
       </header>
 
-      {/* 시즌 선택 */}
       {seasons.length > 0 ? (
         <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
           <button
@@ -192,12 +291,14 @@ function Ranking() {
       ) : null}
 
       {error ? (
-        <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">{error}</div>
+        <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
+          {error}
+        </div>
       ) : null}
 
       {loading ? (
         <div className="space-y-2">
-          <div className="skeleton h-36 w-full" />
+          <div className="skeleton h-40 w-full" />
           <div className="skeleton h-14 w-full" />
           <div className="skeleton h-14 w-full" />
         </div>
@@ -205,21 +306,39 @@ function Ranking() {
         <EmptyState icon="🏁" title="아직 랭킹이 없습니다" description="첫 퀘스트를 승인받으면 랭킹에 이름이 올라갑니다." />
       ) : (
         <>
-          {/* 내 순위 + 추월 동기부여 */}
+          {/* 내 순위 카드 */}
           {myRow ? (
             <section className="relative overflow-hidden rounded-2xl border border-ember-500/30 bg-gradient-to-r from-ember-500/[0.14] via-ember-500/[0.06] to-charcoal-900 p-4">
               <div className="pointer-events-none absolute -right-10 -top-12 h-28 w-28 rounded-full bg-ember-500/20 blur-2xl" />
               <div className="relative flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ember-500/20 text-[13px] font-extrabold text-ember-200">
-                  {myRow.rank_no}
-                </span>
+                <div className="flex flex-col items-center">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ember-500/20 text-[15px] font-extrabold text-ember-200">
+                    {myRow.rank_no}
+                  </span>
+                  {myTieCount > 1 ? (
+                    <span className="mt-1 rounded-full bg-ember-500/15 px-1.5 text-[8.5px] font-bold text-ember-300">
+                      공동
+                    </span>
+                  ) : null}
+                </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] font-bold text-white">내 순위</p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-[12.5px] font-bold text-white">내 순위</p>
+                    <RankDelta row={myRow} withLabel />
+                  </div>
+                  <p className="mt-0.5 text-[10.5px] text-steel">
+                    누적 {formatPoints(myRow.points)} · 이번 달 +{formatNumber(myRow.monthly_points)}P
+                  </p>
                   <p className="mt-0.5 text-[10.5px] text-steel">
                     스탬프 {myRow.stamp_count}개 · 완료 퀘스트 {myRow.quest_count}개
                   </p>
                 </div>
-                <span className="shrink-0 text-[13px] font-extrabold text-ember-200">{formatPoints(myRow.points)}</span>
+                <Link
+                  href={`/members/${myRow.user_id}`}
+                  className="shrink-0 rounded-lg border border-white/10 px-2 py-1 text-[10px] font-bold text-white/70"
+                >
+                  내 프로필
+                </Link>
               </div>
 
               {chaseHeadline ? (
@@ -230,20 +349,24 @@ function Ranking() {
                 </div>
               ) : null}
 
-              {aboveRow || belowRow ? (
-                <div className="relative mt-2 flex items-center justify-between gap-2 text-[10px] text-steel">
-                  <span className="truncate">
-                    🔺 앞 · {aboveRow ? `${aboveRow.nickname} ${formatPoints(aboveRow.points)}` : '없음 (1위)'}
-                  </span>
-                  <span className="truncate text-right">
-                    🔻 뒤 · {belowRow ? `${belowRow.nickname} ${formatPoints(belowRow.points)}` : '없음'}
-                  </span>
+              <div className="relative mt-2 grid grid-cols-2 gap-2 text-[10px]">
+                <div className="rounded-lg border border-white/[0.06] bg-charcoal-950/40 px-2.5 py-2">
+                  <p className="font-semibold text-steel">위 회원과 차이</p>
+                  <p className="mt-0.5 truncate font-extrabold text-white/90">
+                    {aboveRow ? `${aboveRow.nickname} · ${formatNumber(pointGap)}P` : myTieCount > 1 ? '공동 순위' : '없음 (1위)'}
+                  </p>
                 </div>
-              ) : null}
+                <div className="rounded-lg border border-white/[0.06] bg-charcoal-950/40 px-2.5 py-2">
+                  <p className="font-semibold text-steel">아래 회원과 차이</p>
+                  <p className="mt-0.5 truncate font-extrabold text-white/90">
+                    {belowRow ? `${belowRow.nickname} · ${formatNumber(downGap)}P` : '없음'}
+                  </p>
+                </div>
+              </div>
             </section>
           ) : null}
 
-          {/* 라이더 검색 · 기종 필터 */}
+          {/* 검색 · 기종 필터 */}
           <div className="space-y-2">
             <div className="relative">
               <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[13px] text-steel">🔍</span>
@@ -312,28 +435,24 @@ function Ranking() {
                   const place = row.rank_no;
                   const isFirst = place === 1;
                   return (
-                    <div
+                    <Link
                       key={row.user_id}
-                      className={`flex flex-col items-center rounded-2xl border px-2 pb-3 pt-3 text-center ${
+                      href={`/members/${row.user_id}`}
+                      className={`flex flex-col items-center rounded-2xl border px-2 pb-3 pt-3 text-center transition active:scale-[0.99] ${
                         isFirst
                           ? 'border-ember-500/40 bg-gradient-to-b from-ember-500/20 to-transparent pb-5'
                           : 'border-white/[0.06] bg-white/[0.02]'
                       }`}
                     >
                       <span className="text-[18px]">{place === 1 ? '👑' : place === 2 ? '🥈' : '🥉'}</span>
-                      <Avatar
-                        nickname={row.nickname}
-                        src={row.avatar_url}
-                        size={isFirst ? 54 : 42}
-                        ring={isFirst}
-                      />
+                      <Avatar nickname={row.nickname} src={row.avatar_url} size={isFirst ? 54 : 42} ring={isFirst} zoomable={false} />
                       <p className="mt-1.5 w-full truncate text-[12px] font-extrabold text-white">{row.nickname}</p>
                       <p className="w-full truncate text-[9.5px] text-steel">{row.bike_model ?? '라이더'}</p>
                       <p className={`mt-1 text-[13px] font-extrabold ${isFirst ? 'text-ember-300' : 'text-white/90'}`}>
                         {formatPoints(row.points)}
                       </p>
                       <p className="mt-0.5 text-[9.5px] text-steel">스탬프 {row.stamp_count}</p>
-                    </div>
+                    </Link>
                   );
                 })}
               </div>
@@ -349,24 +468,34 @@ function Ranking() {
             <div className="card divide-y divide-white/[0.05]">
               {rest.map((row) => {
                 const isMe = row.user_id === profile?.id;
+                const tied = (rankCounts.get(row.rank_no) ?? 1) > 1;
                 return (
-                  <div
+                  <Link
                     key={row.user_id}
-                    className={`flex items-center gap-3 px-4 py-3 ${isMe ? 'bg-ember-500/[0.06]' : ''}`}
+                    href={`/members/${row.user_id}`}
+                    className={`flex items-center gap-3 px-4 py-3 transition ${
+                      isMe ? 'bg-ember-500/[0.06]' : 'hover:bg-white/[0.02]'
+                    }`}
                   >
-                    <span className="w-7 text-center text-[11.5px] font-extrabold text-steel">{row.rank_no}</span>
-                    <Avatar nickname={row.nickname} src={row.avatar_url} size={34} />
+                    <span className="flex w-8 shrink-0 flex-col items-center">
+                      <span className="text-[11.5px] font-extrabold text-steel">{row.rank_no}</span>
+                      {tied ? <span className="text-[8px] font-bold text-steel/70">공동</span> : null}
+                    </span>
+                    <Avatar nickname={row.nickname} src={row.avatar_url} size={34} zoomable={false} />
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-1.5 truncate text-[12.5px] font-bold text-white">
                         {row.nickname}
                         {isMe ? <Badge tone="ember">나</Badge> : null}
                       </p>
                       <p className="truncate text-[10.5px] text-steel">
-                        {row.bike_model ?? '라이더'} · 스탬프 {row.stamp_count}개
+                        {row.bike_model ?? '라이더'} · 스탬프 {row.stamp_count}개 · 이번 달 +{formatNumber(row.monthly_points)}P
                       </p>
                     </div>
-                    <span className="text-right text-[12.5px] font-extrabold text-white/90">{formatPoints(row.points)}</span>
-                  </div>
+                    <div className="flex shrink-0 flex-col items-end gap-0.5">
+                      <span className="text-right text-[12.5px] font-extrabold text-white/90">{formatPoints(row.points)}</span>
+                      <RankDelta row={row} />
+                    </div>
+                  </Link>
                 );
               })}
               {rest.length === 0 ? (
@@ -383,7 +512,7 @@ function Ranking() {
           </section>
 
           <p className="pb-2 text-center text-[10.5px] leading-relaxed text-steel">
-            {seasonId ? '선택한 시즌에 적립된 포인트 기준입니다.' : '전체 누적 포인트 기준입니다.'} · 동점 시 스탬프 수 → 가입일 순
+            {seasonId ? '선택한 시즌에 적립된 포인트 기준입니다.' : '전체 누적 포인트 기준입니다.'} · 공동 순위는 포인트 → 스탬프 수 기준
           </p>
         </>
       )}
@@ -394,14 +523,25 @@ function Ranking() {
           <p className="mt-1 text-[15px] font-extrabold text-ember-300">{formatNumber(profile?.points)}P</p>
         </div>
         <div className="card-pad text-center">
-          <p className="text-[10px] text-steel">획득 스탬프</p>
-          <p className="mt-1 text-[15px] font-extrabold text-white">{formatNumber(myRow?.stamp_count ?? 0)}개</p>
+          <p className="text-[10px] text-steel">이번 달 획득</p>
+          <p className="mt-1 text-[15px] font-extrabold text-white">+{formatNumber(myRow?.monthly_points ?? 0)}P</p>
         </div>
         <div className="card-pad text-center">
           <p className="text-[10px] text-steel">완료 퀘스트</p>
           <p className="mt-1 text-[15px] font-extrabold text-white">{formatNumber(myRow?.quest_count ?? 0)}개</p>
         </div>
       </section>
+
+      <Link
+        href="/hall-of-fame"
+        className="flex items-center justify-between gap-3 rounded-2xl border border-amber-400/25 bg-gradient-to-r from-amber-400/[0.12] to-transparent px-4 py-3.5"
+      >
+        <div className="min-w-0">
+          <p className="text-[13px] font-extrabold text-white">🏆 명예의 전당</p>
+          <p className="mt-0.5 truncate text-[11px] text-amber-200/80">역대 월간 1~3위와 이벤트 우승자를 확인하세요</p>
+        </div>
+        <ChevronRightIcon className="h-4 w-4 shrink-0 text-amber-200/70" />
+      </Link>
     </div>
   );
 }

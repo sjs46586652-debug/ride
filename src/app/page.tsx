@@ -6,11 +6,12 @@ import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { RidingTip } from '@/components/RidingTip';
 import { Avatar, Badge, EmptyState, ProgressBar, ProgressRing, ScreenLoader, SectionHeader, StatCard } from '@/components/ui';
-import { BellIcon, ChevronRightIcon, RouteIcon, TrophyIcon } from '@/components/icons';
+import { BellIcon, ChevronRightIcon, CrownIcon, FeedIcon, MedalIcon, RouteIcon, TrophyIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
 import {
   QUEST_TYPE_ICON,
   QUEST_TYPE_LABEL,
+  type ActivityPost,
   type Notice,
   type Quest,
   type RankingRow,
@@ -18,7 +19,7 @@ import {
   type Submission,
   type UserStamp,
 } from '@/lib/types';
-import { ddayLabel, daysUntil, formatDate, formatNumber, formatPoints, percent } from '@/lib/utils';
+import { ddayLabel, daysUntil, formatDate, formatNumber, formatPoints, percent, timeAgo } from '@/lib/utils';
 
 export default function HomePage() {
   return (
@@ -35,6 +36,8 @@ interface DashData {
   stamps: UserStamp[];
   notices: Notice[];
   ranking: RankingRow[];
+  posts: ActivityPost[];
+  achievementCount: number;
 }
 
 function Dashboard() {
@@ -49,7 +52,7 @@ function Dashboard() {
       const supabase = getSupabase();
       const uid = profile.id;
 
-      const [seasonRes, questsRes, submissionsRes, stampsRes, noticesRes] = await Promise.all([
+      const [seasonRes, questsRes, submissionsRes, stampsRes, noticesRes, postsRes, achievementRes] = await Promise.all([
         supabase.from('seasons').select('*').eq('is_current', true).maybeSingle(),
         supabase.from('quests').select('*, stamp:stamps(*)').eq('is_public', true).order('sort_order', { ascending: true }),
         supabase
@@ -69,10 +72,38 @@ function Dashboard() {
           .order('is_pinned', { ascending: false })
           .order('created_at', { ascending: false })
           .limit(3),
+        supabase
+          .from('activity_posts')
+          .select('*, profile:profiles!activity_posts_user_id_fkey(id, nickname, avatar_url, bike_model)')
+          .order('created_at', { ascending: false })
+          .limit(3),
+        supabase.from('user_achievements').select('id', { count: 'exact', head: true }).eq('user_id', uid),
       ]);
 
       const season = (seasonRes.data as Season | null) ?? null;
-      const rankRes = await supabase.rpc('get_ranking', { p_season_id: season?.id ?? null });
+      const rankRes = await supabase.rpc('get_ranking_v2', { p_season_id: season?.id ?? null });
+
+      let rankingRows = (rankRes.data ?? []) as RankingRow[];
+      if (rankRes.error) {
+        // v2 DB 미적용 환경 대체
+        const legacy = await supabase.rpc('get_ranking', { p_season_id: season?.id ?? null });
+        rankingRows = ((legacy.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+          rank_no: Number(row.rank_no ?? 0),
+          dense_rank_no: Number(row.rank_no ?? 0),
+          user_id: String(row.user_id ?? ''),
+          nickname: String(row.nickname ?? ''),
+          avatar_url: (row.avatar_url as string | null) ?? null,
+          bike_model: (row.bike_model as string | null) ?? null,
+          points: Number(row.points ?? 0),
+          monthly_points: 0,
+          stamp_count: Number(row.stamp_count ?? 0),
+          quest_count: Number(row.quest_count ?? 0),
+          prev_rank: null,
+          rank_delta: null,
+          is_new_entry: false,
+          profile_public: true,
+        })) as RankingRow[];
+      }
 
       setData({
         season,
@@ -80,7 +111,9 @@ function Dashboard() {
         submissions: (submissionsRes.data ?? []) as unknown as Submission[],
         stamps: (stampsRes.data ?? []) as UserStamp[],
         notices: (noticesRes.data ?? []) as Notice[],
-        ranking: (rankRes.data ?? []) as RankingRow[],
+        ranking: rankingRows,
+        posts: (postsRes.data ?? []) as unknown as ActivityPost[],
+        achievementCount: achievementRes.count ?? 0,
       });
       setError(null);
     } catch (err) {
@@ -268,6 +301,42 @@ function Dashboard() {
       </section>
 
       {/* ── 바로 사진 인증하기 ─────────────────────────── */}
+      {/* ── v2 바로가기 (피드 · 명예의 전당 · 스탬프 도감) ── */}
+      <section className="grid grid-cols-3 gap-2">
+        <Link
+          href="/feed"
+          className="card-pad flex flex-col items-start gap-1.5 transition active:scale-[0.99] hover:border-ember-500/30"
+        >
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/12 text-sky-300">
+            <FeedIcon className="h-4 w-4" />
+          </span>
+          <p className="text-[11.5px] font-extrabold text-white">활동 피드</p>
+          <p className="text-[9.5px] leading-tight text-steel">라이더들의 최근 라이딩</p>
+        </Link>
+        <Link
+          href="/hall-of-fame"
+          className="card-pad flex flex-col items-start gap-1.5 transition active:scale-[0.99] hover:border-amber-400/30"
+        >
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400/12 text-amber-300">
+            <CrownIcon className="h-4 w-4" />
+          </span>
+          <p className="text-[11.5px] font-extrabold text-white">명예의 전당</p>
+          <p className="text-[9.5px] leading-tight text-steel">역대 월간 우승자</p>
+        </Link>
+        <Link
+          href="/stamps"
+          className="card-pad flex flex-col items-start gap-1.5 transition active:scale-[0.99] hover:border-ember-500/30"
+        >
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-300">
+            <MedalIcon className="h-4 w-4" />
+          </span>
+          <p className="text-[11.5px] font-extrabold text-white">스탬프 도감</p>
+          <p className="text-[9.5px] leading-tight text-steel">
+            {formatNumber(derived.myRank?.stamp_count ?? data?.stamps.length ?? 0)}개 수집
+          </p>
+        </Link>
+      </section>
+
       <Link
         href={derived.nextPhotoQuest ? `/quests/${derived.nextPhotoQuest.id}` : '/quests'}
         className="flex items-center justify-between gap-3 rounded-2xl border border-ember-500/40 bg-gradient-to-r from-ember-500/20 via-ember-500/10 to-charcoal-900 px-4 py-3.5 shadow-card transition active:scale-[0.99]"
@@ -455,6 +524,45 @@ function Dashboard() {
 
       {/* ── 오늘의 라이딩 팁 ──────────────────────────── */}
       <RidingTip />
+
+      {/* ── 활동 피드 미리보기 ──────────────────────── */}
+      <section>
+        <SectionHeader
+          title="활동 피드"
+          subtitle="최근 라이더 소식"
+          action={
+            <Link href="/feed" className="flex items-center text-[11px] font-semibold text-steel hover:text-white">
+              전체 <ChevronRightIcon className="h-3.5 w-3.5" />
+            </Link>
+          }
+        />
+        {data && data.posts.length > 0 ? (
+          <div className="card divide-y divide-white/[0.05]">
+            {data.posts.map((post) => (
+              <Link
+                key={post.id}
+                href={`/feed#post-${post.id}`}
+                className="flex items-center gap-3 px-4 py-3 transition hover:bg-white/[0.02]"
+              >
+                <Avatar nickname={post.profile?.nickname ?? '라이더'} src={post.profile?.avatar_url} size={32} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12px] font-bold text-white">
+                    <span className="text-white/70">{post.profile?.nickname ?? '라이더'}</span> · {post.title}
+                  </p>
+                  <p className="truncate text-[10px] text-steel">
+                    {timeAgo(post.created_at)} · 좋아요 {post.like_count} · 댓글 {post.comment_count}
+                  </p>
+                </div>
+                {post.badge ? <span className="shrink-0 text-[15px]">{post.badge}</span> : null}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="card px-4 py-6 text-center text-[11.5px] text-steel">
+            아직 피드가 없습니다. 첫 라이딩 소식을 남겨 보세요.
+          </div>
+        )}
+      </section>
 
       {/* ── 공지사항 ──────────────────────────────────── */}
       <section className="pb-2">

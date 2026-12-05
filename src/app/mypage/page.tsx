@@ -50,6 +50,21 @@ export default function MyPage() {
   );
 }
 
+const NOTIFICATION_ICON: Record<string, string> = {
+  post_like: '❤️',
+  post_comment: '💬',
+  achievement: '🏅',
+  ranking_finalized: '🏁',
+  submission_approved: '✅',
+  submission_rejected: '⚠️',
+  submission_revoked: '↩️',
+  member_approved: '🎉',
+  member_rejected: '🚫',
+  quest_completed: '🏍️',
+  notice: '📢',
+  system: '🔔',
+};
+
 function MyPageInner() {
   const { profile, refreshProfile, signOut } = useAuth();
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -65,6 +80,7 @@ function MyPageInner() {
 
   const [nickname, setNickname] = useState('');
   const [bikeModel, setBikeModel] = useState('');
+  const [isPublic, setIsPublic] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarCropFile, setAvatarCropFile] = useState<File | null>(null);
@@ -124,7 +140,8 @@ function MyPageInner() {
   useEffect(() => {
     setNickname(profile?.nickname ?? '');
     setBikeModel(profile?.bike_model ?? '');
-  }, [profile?.nickname, profile?.bike_model]);
+    setIsPublic(profile?.is_profile_public ?? true);
+  }, [profile?.nickname, profile?.bike_model, profile?.is_profile_public]);
 
   const unreadCount = useMemo(() => notifications.filter((n) => !n.read_at).length, [notifications]);
 
@@ -159,9 +176,27 @@ function MyPageInner() {
       const supabase = getSupabase();
       const { error: updateError } = await supabase
         .from('profiles')
-        .update({ nickname: nickname.trim(), bike_model: bikeModel.trim() || null })
+        .update({
+          nickname: nickname.trim(),
+          bike_model: bikeModel.trim() || null,
+          is_profile_public: isPublic,
+        })
         .eq('id', profile.id);
-      if (updateError) throw updateError;
+
+      if (updateError) {
+        // v2 DB 마이그레이션 전(공개 범위 컬럼 없음)이라면 기존 항목만 저장합니다.
+        if (`${updateError.message ?? ''}`.includes('is_profile_public') || updateError.code === 'PGRST204') {
+          const { error: retryError } = await supabase
+            .from('profiles')
+            .update({ nickname: nickname.trim(), bike_model: bikeModel.trim() || null })
+            .eq('id', profile.id);
+          if (retryError) throw retryError;
+          await refreshProfile();
+          setNotice('프로필이 저장되었습니다. (프로필 공개 설정은 v2 DB 마이그레이션 후 사용할 수 있습니다)');
+          return;
+        }
+        throw updateError;
+      }
       await refreshProfile();
       setNotice('프로필이 저장되었습니다.');
     } catch (err) {
@@ -238,10 +273,17 @@ function MyPageInner() {
           <p className="text-[11px] font-bold tracking-[0.2em] text-ember-500/90">MY GARAGE</p>
           <h1 className="mt-1 text-xl font-extrabold tracking-tight text-white">마이페이지</h1>
         </div>
-        {profile && isAdmin(profile.role) ? (
-          <Link href="/admin" className="btn-ghost px-3 py-2 text-[11.5px]">
-            <ShieldIcon className="h-4 w-4" /> 관리자
-          </Link>
+        {profile ? (
+          <div className="flex items-center gap-1.5">
+            <Link href={`/members/${profile.id}`} className="btn-ghost px-3 py-2 text-[11.5px]">
+              내 프로필
+            </Link>
+            {isAdmin(profile.role) ? (
+              <Link href="/admin" className="btn-ghost px-3 py-2 text-[11.5px]">
+                <ShieldIcon className="h-4 w-4" /> 관리자
+              </Link>
+            ) : null}
+          </div>
         ) : null}
       </header>
 
@@ -332,10 +374,51 @@ function MyPageInner() {
               maxLength={40}
             />
           </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-charcoal-950/40 px-3.5 py-3">
+            <div className="min-w-0">
+              <p className="text-[12px] font-bold text-white">프로필 공개</p>
+              <p className="mt-0.5 text-[10.5px] leading-relaxed text-steel">
+                다른 회원에게 보유 업적·포인트·랭킹을 보여줍니다.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isPublic}
+              aria-label="프로필 공개 여부"
+              onClick={() => setIsPublic((prev) => !prev)}
+              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+                isPublic ? 'bg-ember-500' : 'bg-white/15'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
+                  isPublic ? 'left-[22px]' : 'left-0.5'
+                }`}
+              />
+            </button>
+          </div>
           <button type="button" className="btn-primary w-full" onClick={saveProfile} disabled={saving}>
             {saving ? '저장 중…' : '저장'}
           </button>
         </div>
+      </section>
+
+      {/* 새 기능 바로가기 */}
+      <section className="grid grid-cols-3 gap-2">
+        <Link href="/achievements" className="card-pad text-center transition active:scale-[0.99] hover:border-ember-500/30">
+          <p className="text-base">🏅</p>
+          <p className="mt-1 text-[11px] font-bold text-white">내 업적</p>
+        </Link>
+        <Link href="/feed" className="card-pad text-center transition active:scale-[0.99] hover:border-ember-500/30">
+          <p className="text-base">📸</p>
+          <p className="mt-1 text-[11px] font-bold text-white">활동 피드</p>
+        </Link>
+        <Link href="/hall-of-fame" className="card-pad text-center transition active:scale-[0.99] hover:border-ember-500/30">
+          <p className="text-base">🏆</p>
+          <p className="mt-1 text-[11px] font-bold text-white">명예의 전당</p>
+        </Link>
       </section>
 
       {/* 내 제출 내역 */}
@@ -535,7 +618,10 @@ function MyPageInner() {
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-[12px] font-bold text-white/90">{item.title}</p>
+                  <p className="text-[12px] font-bold text-white/90">
+                    <span className="mr-1">{NOTIFICATION_ICON[item.type] ?? '🔔'}</span>
+                    {item.title}
+                  </p>
                   <span className="shrink-0 text-[10px] text-steel">{timeAgo(item.created_at)}</span>
                 </div>
                 {item.body ? <p className="mt-1 text-[11.5px] leading-relaxed text-steel">{item.body}</p> : null}

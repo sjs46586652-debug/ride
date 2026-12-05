@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { CompassIcon, HomeIcon, StampIcon, TrophyIcon, UserIcon } from './icons';
+import { CompassIcon, HomeIcon, MedalIcon, TrophyIcon, UserIcon } from './icons';
 
+// v2: 홈 / 퀘스트 / 랭킹 / 업적 / 마이 (스탬프 도감은 홈·업적 화면에서 1탭 진입)
 const items = [
   { href: '/', label: '홈', Icon: HomeIcon },
   { href: '/quests', label: '퀘스트', Icon: CompassIcon },
   { href: '/ranking', label: '랭킹', Icon: TrophyIcon },
-  { href: '/stamps', label: '도감', Icon: StampIcon },
+  { href: '/achievements', label: '업적', Icon: MedalIcon },
   { href: '/mypage', label: '마이', Icon: UserIcon },
 ] as const;
 

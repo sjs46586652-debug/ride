@@ -18,7 +18,10 @@ export type NotificationType =
   | 'quest_completed'
   | 'achievement'
   | 'notice'
-  | 'system';
+  | 'system'
+  | 'post_like'
+  | 'post_comment'
+  | 'ranking_finalized';
 
 export interface Profile {
   id: string;
@@ -30,6 +33,7 @@ export interface Profile {
   status: UserStatus;
   points: number;
   reject_reason: string | null;
+  is_profile_public: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -108,17 +112,34 @@ export interface UserStamp {
   stamp?: Stamp | null;
 }
 
+export type AchievementTier = 'bronze' | 'silver' | 'gold' | 'platinum' | 'legend';
+export type AchievementCategory = 'quest' | 'stamp' | 'point' | 'social' | 'event' | 'special';
+export type AchievementCondition = 'stamps' | 'points' | 'quests' | 'streak' | 'event';
+
 export interface Achievement {
   id: string;
   code: string;
   title: string;
   description: string | null;
   icon: string;
-  condition_type: 'stamps' | 'points' | 'quests';
+  condition_type: AchievementCondition;
   threshold: number;
   points_reward: number;
   sort_order: number;
+  tier: AchievementTier;
+  image_url: string | null;
+  category: AchievementCategory;
+  is_active: boolean;
   created_at: string;
+  updated_at?: string;
+}
+
+export interface AchievementProgress {
+  achievement_id: string;
+  code: string;
+  current_value: number;
+  threshold: number;
+  achieved_at: string | null;
 }
 
 export interface UserAchievement {
@@ -178,13 +199,198 @@ export interface AppNotification {
 
 export interface RankingRow {
   rank_no: number;
+  dense_rank_no: number;
   user_id: string;
   nickname: string;
   avatar_url: string | null;
   bike_model: string | null;
   points: number;
+  monthly_points: number;
   stamp_count: number;
   quest_count: number;
+  prev_rank: number | null;
+  rank_delta: number | null;
+  is_new_entry: boolean;
+  profile_public: boolean;
+}
+
+// ── 소셜 (활동 피드) ─────────────────────────────────────────
+export type ActivityPostType = 'manual' | 'quest_approved' | 'achievement' | 'ranking' | 'stamp';
+
+export interface FeedAuthor {
+  id: string;
+  nickname: string;
+  avatar_url: string | null;
+  bike_model?: string | null;
+}
+
+export interface PostComment {
+  id: string;
+  post_id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+  profile?: FeedAuthor | null;
+  post?: { id: string; title: string } | null;
+}
+
+export interface ActivityPost {
+  id: string;
+  user_id: string;
+  type: ActivityPostType;
+  title: string;
+  body: string | null;
+  image_url: string | null;
+  badge: string | null;
+  quest_id: string | null;
+  achievement_id: string | null;
+  metadata: Record<string, unknown>;
+  is_auto: boolean;
+  is_hidden: boolean;
+  like_count: number;
+  comment_count: number;
+  created_at: string;
+  profile?: FeedAuthor | null;
+  likes?: Array<{ user_id: string }>;
+  comments?: PostComment[];
+}
+
+export interface ContentReport {
+  id: string;
+  reporter_id: string | null;
+  target_type: 'post' | 'comment';
+  target_id: string;
+  post_id: string | null;
+  reason: string;
+  detail: string | null;
+  status: 'pending' | 'reviewed' | 'actioned' | 'dismissed';
+  action_taken: string | null;
+  handled_by: string | null;
+  handled_at: string | null;
+  created_at: string;
+  reporter?: FeedAuthor | null;
+}
+
+// ── 명예의 전당 ──────────────────────────────────────────────
+export type HallCategory = 'monthly' | 'event' | 'achievement' | 'special';
+
+export interface HallOfFameEntry {
+  id: string;
+  category: HallCategory;
+  period_label: string;
+  title: string;
+  user_id: string | null;
+  nickname_snapshot: string;
+  avatar_snapshot: string | null;
+  rank_no: number;
+  points: number;
+  badge: string | null;
+  achievement_code: string | null;
+  memo: string | null;
+  is_visible: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface HallOfFameLog {
+  id: string;
+  hall_id: string | null;
+  action: 'create' | 'update' | 'delete';
+  actor_id: string | null;
+  snapshot: Record<string, unknown>;
+  created_at: string;
+  actor?: { id: string; nickname: string } | null;
+}
+
+// ── 회원 프로필 (RPC 응답) ───────────────────────────────────
+export interface MemberProfileResult {
+  is_public: boolean;
+  is_self?: boolean;
+  profile: {
+    id: string;
+    nickname: string;
+    avatar_url: string | null;
+    bike_model?: string | null;
+    role?: UserRole;
+    created_at?: string;
+    points?: number;
+  };
+  stats?: {
+    rank_no: number | null;
+    stamp_count: number;
+    quest_count: number;
+    achievement_count: number;
+  };
+  achievements?: Array<{
+    code: string;
+    title: string;
+    icon: string;
+    tier: AchievementTier;
+    image_url: string | null;
+    awarded_at: string;
+  }>;
+}
+
+export const TIER_LABEL: Record<AchievementTier, string> = {
+  bronze: '브론즈',
+  silver: '실버',
+  gold: '골드',
+  platinum: '플래티넘',
+  legend: '레전드',
+};
+
+export const TIER_RING: Record<AchievementTier, string> = {
+  bronze: 'from-amber-700/30 to-amber-500/10 border-amber-600/30 text-amber-300',
+  silver: 'from-slate-400/25 to-slate-200/5 border-slate-300/30 text-slate-200',
+  gold: 'from-amber-400/25 to-amber-200/5 border-amber-300/40 text-amber-300',
+  platinum: 'from-sky-300/20 to-teal-200/5 border-sky-200/30 text-sky-200',
+  legend: 'from-ember-500/30 to-fuchsia-400/10 border-ember-400/40 text-ember-300',
+};
+
+export const TIER_TONE: Record<AchievementTier, 'gray' | 'blue' | 'ember' | 'purple'> = {
+  bronze: 'gray',
+  silver: 'blue',
+  gold: 'ember',
+  platinum: 'blue',
+  legend: 'purple',
+};
+
+export const CATEGORY_LABEL: Record<AchievementCategory, string> = {
+  quest: '퀘스트',
+  stamp: '스탬프',
+  point: '포인트',
+  social: '커뮤니티',
+  event: '이벤트',
+  special: '특별',
+};
+
+export const HALL_CATEGORY_LABEL: Record<HallCategory, string> = {
+  monthly: '월간 랭킹',
+  event: '특별 이벤트',
+  achievement: '특별 업적',
+  special: '특별 시상',
+};
+
+/** 업적 조건을 사람이 읽는 문장으로 */
+export function achievementConditionText(
+  condition: AchievementCondition,
+  threshold: number
+): string {
+  switch (condition) {
+    case 'quests':
+      return `퀘스트 ${threshold}개 완료`;
+    case 'stamps':
+      return `스탬프·배지 ${threshold}개 획득`;
+    case 'points':
+      return `누적 ${threshold.toLocaleString('ko-KR')}P 달성`;
+    case 'streak':
+      return `${threshold}주 연속 활동`;
+    case 'event':
+      return `특별 이벤트 퀘스트 ${threshold}개 완료`;
+    default:
+      return `${threshold} 달성`;
+  }
 }
 
 // ── 화면 라벨 ────────────────────────────────────────────────

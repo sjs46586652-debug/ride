@@ -1,9 +1,12 @@
 /* RIDE QUEST Service Worker — 앱 셸 캐시 + 오프라인 폴백 */
-const VERSION = 'ride-quest-v9';
+const VERSION = 'ride-quest-v10';
 const SHELL = [
   '/',
   '/quests',
   '/ranking',
+  '/achievements',
+  '/feed',
+  '/hall-of-fame',
   '/stamps',
   '/mypage',
   '/auth',

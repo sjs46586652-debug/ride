@@ -77,6 +77,7 @@ export function usernameToEmail(username: string): string {
 
 export const PROOF_BUCKET = 'quest-proofs';
 export const AVATAR_BUCKET = 'avatars';
+export const FEED_BUCKET = 'feed-images';
 
 /** 비공개 버킷(quest-proofs)의 서명 URL 발급 (1시간) */
 export async function createProofUrl(path: string | null | undefined): Promise<string | null> {
@@ -110,6 +111,20 @@ export async function uploadProof(userId: string, questId: string, file: File): 
   });
   if (error) throw new Error(`사진 업로드 실패: ${error.message}`);
   return path;
+}
+
+/** 활동 피드 사진 업로드 (공개 버킷) — public URL 반환 */
+export async function uploadFeedImage(userId: string, file: File): Promise<string> {
+  const supabase = getSupabase();
+  const ext = file.name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+  const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from(FEED_BUCKET).upload(path, file, {
+    cacheControl: '3600',
+    contentType: file.type || 'image/jpeg',
+    upsert: false,
+  });
+  if (error) throw new Error(`사진 업로드 실패: ${error.message}`);
+  return supabase.storage.from(FEED_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
 /** Supabase 오류 메시지를 사용자에게 보여줄 문장으로 변환 */
