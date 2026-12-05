@@ -29,6 +29,9 @@ export function MemberManager({ onChanged }: { onChanged: () => void }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<Profile | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [pwTarget, setPwTarget] = useState<Profile | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -321,6 +324,18 @@ export function MemberManager({ onChanged }: { onChanged: () => void }) {
                       </select>
                     ) : null}
 
+                    <button
+                      type="button"
+                      className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-50"
+                      onClick={() => {
+                        setPwTarget(member);
+                        setNewPassword('');
+                      }}
+                      disabled={busy}
+                    >
+                      🔑 비번 변경
+                    </button>
+
                     {busy ? <span className="text-[10.5px] text-ember-300">처리 중…</span> : null}
                   </div>
                 ) : null}
@@ -356,6 +371,68 @@ export function MemberManager({ onChanged }: { onChanged: () => void }) {
           onChange={(event) => setRejectReason(event.target.value)}
           placeholder="예: 동호회 회원이 아닌 계정으로 확인됩니다."
           maxLength={200}
+        />
+      </Modal>
+
+      <Modal
+        open={!!pwTarget}
+        onClose={() => setPwTarget(null)}
+        title="회원 비밀번호 변경"
+        size="sm"
+        footer={
+          <div className="flex gap-2">
+            <button type="button" className="btn-ghost flex-1" onClick={() => setPwTarget(null)}>
+              취소
+            </button>
+            <button
+              type="button"
+              className="btn-primary flex-1"
+              disabled={pwBusy || newPassword.length < 6}
+              onClick={async () => {
+                if (!pwTarget) return;
+                setPwBusy(true);
+                setError(null);
+                setNotice(null);
+                try {
+                  const supabase = getSupabase();
+                  const {
+                    data: { session },
+                  } = await supabase.auth.getSession();
+                  const res = await fetch('/api/admin/reset-password', {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      Authorization: `Bearer ${session?.access_token ?? ''}`,
+                    },
+                    body: JSON.stringify({ userId: pwTarget.id, newPassword }),
+                  });
+                  const json = (await res.json()) as { ok?: boolean; error?: string };
+                  if (!res.ok) throw new Error(json.error ?? '비밀번호 변경 실패');
+                  setNotice(`${pwTarget.nickname} 님의 비밀번호를 변경했습니다.`);
+                  setPwTarget(null);
+                } catch (err) {
+                  setError(readableError(err));
+                } finally {
+                  setPwBusy(false);
+                }
+              }}
+            >
+              {pwBusy ? '변경 중…' : '비밀번호 변경'}
+            </button>
+          </div>
+        }
+      >
+        <p className="text-[12px] text-steel">
+          <span className="font-bold text-white">{pwTarget?.nickname}</span> (@{pwTarget?.username}) 님의 새 임시
+          비밀번호를 입력해 주세요. (6자 이상)
+        </p>
+        <input
+          className="input mt-3"
+          type="text"
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+          placeholder="예: ride1234"
+          autoComplete="off"
         />
       </Modal>
 
