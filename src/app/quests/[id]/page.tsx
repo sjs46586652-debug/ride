@@ -420,7 +420,8 @@ function QuestDetail() {
             <input
               ref={galleryRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/heic,image/*"
+              accept="image/*"
+              multiple
               className="hidden"
               onChange={handlePick}
             />
