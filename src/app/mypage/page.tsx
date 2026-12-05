@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
@@ -510,26 +511,29 @@ function MyPageInner() {
         RIDE QUEST v1.0 · 안전 장비 착용, 안전 운전 🏍️
       </p>
 
-      {showAvatarFull && profile?.avatar_url ? (
-        <div
-          className="fixed inset-0 z-50 flex h-[100dvh] max-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-black/95 p-4"
-          onClick={() => setShowAvatarFull(false)}
-        >
-          <button
-            type="button"
-            onClick={() => setShowAvatarFull(false)}
-            className="mb-3 shrink-0 self-end rounded-xl border border-white/20 px-3 py-1.5 text-xs font-bold text-white"
-          >
-            닫기 ✕
-          </button>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={profile.avatar_url}
-            alt="프로필 사진 전체화면"
-            className="max-h-[75dvh] max-w-full rounded-xl object-contain"
-          />
-        </div>
-      ) : null}
+      {showAvatarFull && profile?.avatar_url && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[9999] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-black p-4"
+              onClick={() => setShowAvatarFull(false)}
+            >
+              <button
+                type="button"
+                onClick={() => setShowAvatarFull(false)}
+                className="mb-3 shrink-0 self-end rounded-xl border border-white/20 px-3 py-1.5 text-xs font-bold text-white"
+              >
+                닫기 ✕
+              </button>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={profile.avatar_url}
+                alt="프로필 사진 전체화면"
+                className="max-h-[78dvh] max-w-full rounded-xl object-contain"
+              />
+            </div>,
+            document.body
+          )
+        : null}
 
       {avatarCropFile ? (
         <ImageCropModal

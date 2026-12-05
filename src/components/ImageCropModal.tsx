@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 type RatioMode = 'free' | '1:1' | '4:3';
 
@@ -141,8 +142,8 @@ export function ImageCropModal({
       ? 'aspect-square w-[min(72vw,280px)] max-h-full'
       : 'aspect-[4/3] w-[min(82vw,310px)] max-h-full';
 
-  return (
-    <div className="fixed inset-0 z-50 flex h-[100dvh] max-h-[100dvh] flex-col justify-between overflow-hidden bg-black/95 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
+  const modal = (
+    <div className="fixed inset-0 z-[9999] flex h-[100dvh] w-screen flex-col justify-between overflow-hidden bg-black px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4">
       <div className="flex shrink-0 items-center justify-between">
         <div>
           <p className="text-sm font-extrabold text-white">{title}</p>
@@ -228,4 +229,6 @@ export function ImageCropModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }
