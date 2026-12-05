@@ -292,7 +292,7 @@ function Feed() {
       </header>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
-      {notice ? <Alert tone="success">{notice}</Alert> : null}
+      {notice ? <Alert tone={notice.includes('v2') ? 'warn' : 'success'}>{notice}</Alert> : null}
 
       {canPost ? (
         <section className="card-pad">

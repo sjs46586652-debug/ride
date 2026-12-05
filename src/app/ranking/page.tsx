@@ -291,7 +291,13 @@ function Ranking() {
       ) : null}
 
       {error ? (
-        <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
+        <div
+          className={
+            error.includes('마이그레이션')
+              ? 'rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-[11.5px] leading-relaxed text-amber-200'
+              : 'rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200'
+          }
+        >
           {error}
         </div>
       ) : null}
