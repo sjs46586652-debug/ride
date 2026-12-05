@@ -6,6 +6,9 @@ import { useAuth } from '@/components/AuthProvider';
 import { Alert, ScreenLoader, SetupNotice } from '@/components/ui';
 import { CheckIcon, LogOutIcon, RefreshIcon } from '@/components/icons';
 import {
+  AUTO_LOGIN_KEY,
+  REMEMBER_ID_KEY,
+  SAVED_ID_KEY,
   getSupabase,
   isSupabaseConfigured,
   readableError,
@@ -84,8 +87,20 @@ function LoginForm() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberId, setRememberId] = useState(true);
+  const [autoLogin, setAutoLogin] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const savedRemember = window.localStorage.getItem(REMEMBER_ID_KEY) !== 'false';
+    const savedAuto = window.localStorage.getItem(AUTO_LOGIN_KEY) !== 'false';
+    const savedId = window.localStorage.getItem(SAVED_ID_KEY) ?? '';
+    setRememberId(savedRemember);
+    setAutoLogin(savedAuto);
+    if (savedRemember && savedId) setUsername(savedId);
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -101,6 +116,15 @@ function LoginForm() {
     }
     setBusy(true);
     try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(REMEMBER_ID_KEY, rememberId ? 'true' : 'false');
+        if (rememberId) {
+          window.localStorage.setItem(SAVED_ID_KEY, id);
+        } else {
+          window.localStorage.removeItem(SAVED_ID_KEY);
+        }
+        window.localStorage.setItem(AUTO_LOGIN_KEY, autoLogin ? 'true' : 'false');
+      }
       const supabase = getSupabase();
       const { error: authError } = await supabase.auth.signInWithPassword({
         email: usernameToEmail(id),
@@ -151,6 +175,27 @@ function LoginForm() {
             {showPassword ? '숨기기' : '보기'}
           </button>
         </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 pt-0.5">
+        <label className="flex cursor-pointer items-center gap-2 text-[12px] text-steel select-none">
+          <input
+            type="checkbox"
+            checked={rememberId}
+            onChange={(event) => setRememberId(event.target.checked)}
+            className="h-4 w-4 rounded border-white/20 bg-charcoal-950 accent-ember-500"
+          />
+          <span>아이디 기억하기</span>
+        </label>
+        <label className="flex cursor-pointer items-center gap-2 text-[12px] text-steel select-none">
+          <input
+            type="checkbox"
+            checked={autoLogin}
+            onChange={(event) => setAutoLogin(event.target.checked)}
+            className="h-4 w-4 rounded border-white/20 bg-charcoal-950 accent-ember-500"
+          />
+          <span>자동 로그인</span>
+        </label>
       </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
