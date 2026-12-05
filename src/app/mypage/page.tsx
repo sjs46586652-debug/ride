@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import Link from 'next/link';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
+import { ImageCropModal } from '@/components/ImageCropModal';
 import {
   Alert,
   Avatar,
@@ -62,6 +63,8 @@ function MyPageInner() {
   const [bikeModel, setBikeModel] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarCropFile, setAvatarCropFile] = useState<File | null>(null);
+  const [showAvatarFull, setShowAvatarFull] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -146,10 +149,16 @@ function MyPageInner() {
     }
   };
 
-  const uploadAvatar = async (event: ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarPick = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file || !profile) return;
+    if (!file) return;
+    setAvatarCropFile(file);
+  };
+
+  const uploadCroppedAvatar = async (file: File) => {
+    setAvatarCropFile(null);
+    if (!profile) return;
     setUploadingAvatar(true);
     setError(null);
     setNotice(null);
@@ -222,7 +231,16 @@ function MyPageInner() {
         <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-ember-500/15 blur-3xl" />
         <div className="relative flex items-center gap-4">
           <div className="relative">
-            <Avatar nickname={profile?.nickname} src={profile?.avatar_url} size={64} ring />
+            <button
+              type="button"
+              onClick={() => {
+                if (profile?.avatar_url) setShowAvatarFull(true);
+              }}
+              className="block rounded-full"
+              aria-label="프로필 사진 전체화면 보기"
+            >
+              <Avatar nickname={profile?.nickname} src={profile?.avatar_url} size={64} ring />
+            </button>
             <button
               type="button"
               onClick={() => avatarInputRef.current?.click()}
@@ -232,7 +250,7 @@ function MyPageInner() {
             >
               <CameraIcon className="h-3.5 w-3.5" />
             </button>
-            <input ref={avatarInputRef} type="file" accept="image/*" multiple className="hidden" onChange={uploadAvatar} />
+            <input ref={avatarInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleAvatarPick} />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -487,6 +505,37 @@ function MyPageInner() {
       <p className="pb-2 text-center text-[10px] leading-relaxed text-steel/70">
         RIDE QUEST v1.0 · 안전 장비 착용, 안전 운전 🏍️
       </p>
+
+      {showAvatarFull && profile?.avatar_url ? (
+        <div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/95 p-4"
+          onClick={() => setShowAvatarFull(false)}
+        >
+          <button
+            type="button"
+            onClick={() => setShowAvatarFull(false)}
+            className="mb-3 self-end rounded-xl border border-white/20 px-3 py-1.5 text-xs font-bold text-white"
+          >
+            닫기 ✕
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={profile.avatar_url}
+            alt="프로필 사진 전체화면"
+            className="max-h-[80vh] w-full object-contain"
+          />
+        </div>
+      ) : null}
+
+      {avatarCropFile ? (
+        <ImageCropModal
+          file={avatarCropFile}
+          defaultRatio="1:1"
+          title="프로필 사진 범위 선택"
+          onCancel={() => setAvatarCropFile(null)}
+          onConfirm={(cropped) => void uploadCroppedAvatar(cropped)}
+        />
+      ) : null}
     </div>
   );
 }
