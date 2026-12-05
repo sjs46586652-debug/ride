@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
+import { ImageCropModal } from '@/components/ImageCropModal';
 import { Alert, Badge, EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/components/ui';
 import { CameraIcon, CheckIcon, ChevronLeftIcon, LockIcon, UploadIcon, XIcon } from '@/components/icons';
 import { createProofUrl, getSupabase, PROOF_BUCKET, readableError } from '@/lib/supabase';
@@ -132,15 +133,20 @@ function QuestDetail() {
     [pendingSubmission, approvedSubmissions, maxSubmissions]
   );
   const rejectedSubmission = submissions.find((s) => s.status === 'rejected') ?? null;
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const canSubmitMore = !!quest && !pendingSubmission && approvedSubmissions.length < maxSubmissions;
 
-  const handlePick = async (event: ChangeEvent<HTMLInputElement>) => {
+  const handlePick = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-
     setError(null);
     setNotice(null);
+    setCropFile(file);
+  };
+
+  const applyCroppedPhoto = async (file: File) => {
+    setCropFile(null);
     setCompressing(true);
     try {
       const result = await compressImage(file, { maxBytes: 800 * 1024, maxDimension: 1600 });
@@ -427,9 +433,9 @@ function QuestDetail() {
             />
 
             {selected ? (
-              <div className="overflow-hidden rounded-2xl border border-white/10">
+              <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={selected.preview} alt="선택한 사진" className="max-h-72 w-full object-cover" />
+                <img src={selected.preview} alt="선택한 사진" className="max-h-80 w-full object-contain" />
                 <div className="flex items-center justify-between bg-charcoal-950/70 px-3 py-2">
                   <p className="text-[11px] text-steel">
                     {formatBytes(selected.originalSize)} → <span className="font-bold text-emerald-300">{formatBytes(selected.compressedSize)}</span>
@@ -559,6 +565,15 @@ function QuestDetail() {
           {latest?.status === 'revoked' ? <li className="text-rose-300">· 이전 승인이 취소된 이력이 있습니다.</li> : null}
         </ul>
       </section>
+      {cropFile ? (
+        <ImageCropModal
+          file={cropFile}
+          defaultRatio="free"
+          title="인증 사진 범위 선택"
+          onCancel={() => setCropFile(null)}
+          onConfirm={(cropped) => void applyCroppedPhoto(cropped)}
+        />
+      ) : null}
     </div>
   );
 }
