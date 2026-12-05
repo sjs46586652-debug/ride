@@ -1,5 +1,5 @@
 /* RIDE QUEST Service Worker — 앱 셸 캐시 + 오프라인 폴백 */
-const VERSION = 'ride-quest-v2';
+const VERSION = 'ride-quest-v3';
 const SHELL = [
   '/',
   '/quests',

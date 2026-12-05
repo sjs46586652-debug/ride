@@ -138,14 +138,12 @@ export function ImageCropModal({
 
   const aspectClass =
     ratio === '1:1'
-      ? 'aspect-square w-full max-w-[320px]'
-      : ratio === '4:3'
-        ? 'aspect-[4/3] w-full max-w-[340px]'
-        : 'aspect-[4/3] w-full max-w-[340px]';
+      ? 'aspect-square w-[min(72vw,280px)] max-h-full'
+      : 'aspect-[4/3] w-[min(82vw,310px)] max-h-full';
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-between bg-black/95 p-4">
-      <div className="flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex h-[100dvh] max-h-[100dvh] flex-col justify-between overflow-hidden bg-black/95 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
+      <div className="flex shrink-0 items-center justify-between">
         <div>
           <p className="text-sm font-extrabold text-white">{title}</p>
           <p className="text-[11px] text-steel">드래그해서 위치 이동 · 아래 슬라이더로 확대</p>
@@ -159,7 +157,7 @@ export function ImageCropModal({
         </button>
       </div>
 
-      <div className="my-3 flex flex-1 items-center justify-center">
+      <div className="my-2 flex min-h-0 flex-1 items-center justify-center overflow-hidden">
         <div
           ref={boxRef}
           onPointerDown={onPointerDown}
@@ -183,7 +181,7 @@ export function ImageCropModal({
         </div>
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-white/10 bg-charcoal-900 p-3.5">
+      <div className="shrink-0 space-y-2.5 rounded-2xl border border-white/10 bg-charcoal-900 p-3">
         <div className="flex items-center gap-2">
           {([
             ['free', '원본 전체'],

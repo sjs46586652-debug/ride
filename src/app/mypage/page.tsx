@@ -254,7 +254,7 @@ function MyPageInner() {
             >
               <CameraIcon className="h-3.5 w-3.5" />
             </button>
-            <input ref={avatarInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleAvatarPick} />
+            <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarPick} />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -512,13 +512,13 @@ function MyPageInner() {
 
       {showAvatarFull && profile?.avatar_url ? (
         <div
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/95 p-4"
+          className="fixed inset-0 z-50 flex h-[100dvh] max-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-black/95 p-4"
           onClick={() => setShowAvatarFull(false)}
         >
           <button
             type="button"
             onClick={() => setShowAvatarFull(false)}
-            className="mb-3 self-end rounded-xl border border-white/20 px-3 py-1.5 text-xs font-bold text-white"
+            className="mb-3 shrink-0 self-end rounded-xl border border-white/20 px-3 py-1.5 text-xs font-bold text-white"
           >
             닫기 ✕
           </button>
@@ -526,7 +526,7 @@ function MyPageInner() {
           <img
             src={profile.avatar_url}
             alt="프로필 사진 전체화면"
-            className="max-h-[80vh] w-full object-contain"
+            className="max-h-[75dvh] max-w-full rounded-xl object-contain"
           />
         </div>
       ) : null}

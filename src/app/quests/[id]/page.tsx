@@ -427,7 +427,6 @@ function QuestDetail() {
               ref={galleryRef}
               type="file"
               accept="image/*"
-              multiple
               className="hidden"
               onChange={handlePick}
             />
