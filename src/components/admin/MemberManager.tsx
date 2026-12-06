@@ -5,6 +5,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { Alert, Avatar, Badge, EmptyState, Modal, SectionHeader } from '@/components/ui';
 import { CheckIcon, DownloadIcon, XIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
+import { triggerPushDispatch } from '@/lib/pushClient';
 import { ROLE_LABEL, STATUS_LABEL, isAdminRole, isSuperAdminRole, type Profile, type UserStatus } from '@/lib/types';
 import { downloadCsv, formatDate, formatPoints, todayStamp } from '@/lib/utils';
 
@@ -99,7 +100,7 @@ export function MemberManager({ onChanged }: { onChanged: () => void }) {
         if (rpcError) throw rpcError;
       },
       `${member.nickname} 님의 가입을 승인했습니다.`
-    );
+    ).then(() => triggerPushDispatch());
 
   const reject = async () => {
     if (!rejectTarget) return;
@@ -119,7 +120,7 @@ export function MemberManager({ onChanged }: { onChanged: () => void }) {
         if (rpcError) throw rpcError;
       },
       `${target.nickname} 님의 가입을 거절했습니다.`
-    );
+    ).then(() => triggerPushDispatch());
     setRejectTarget(null);
     setRejectReason('');
   };

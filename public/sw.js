@@ -1,5 +1,5 @@
 /* RIDE QUEST Service Worker — 앱 셸 캐시 + 오프라인 폴백 */
-const VERSION = 'team-yuja-v11';
+const VERSION = 'team-yuja-v13';
 const SHELL = [
   '/',
   '/quests',

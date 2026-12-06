@@ -8,6 +8,8 @@ import { RidingTip } from '@/components/RidingTip';
 import { Avatar, Badge, EmptyState, ProgressBar, ProgressRing, ScreenLoader, SectionHeader, StatCard } from '@/components/ui';
 import { BellIcon, ChevronRightIcon, CrownIcon, FeedIcon, MedalIcon, RouteIcon, TrophyIcon } from '@/components/icons';
 import { PatchNotesButton } from '@/components/PatchNotes';
+import { GuideButton } from '@/components/AppGuide';
+import { StreakBadge } from '@/components/StreakBadge';
 import { TitleBadge } from '@/components/TitleBadge';
 import { getSupabase, readableError } from '@/lib/supabase';
 import {
@@ -18,6 +20,7 @@ import {
   type Quest,
   type RankingRow,
   type Season,
+  type StreakInfo,
   type Submission,
   type UserStamp,
 } from '@/lib/types';
@@ -49,6 +52,7 @@ function Dashboard() {
   const [data, setData] = useState<DashData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [streak, setStreak] = useState<StreakInfo | null>(null);
 
   const load = useCallback(async () => {
     if (!profile) return;
@@ -116,6 +120,14 @@ function Dashboard() {
           is_new_entry: false,
           profile_public: true,
         })) as RankingRow[];
+      }
+
+      // 연속 인증 스트릭 (v1.3.0 · 14번)
+      try {
+        const { data: streakData, error: streakError } = await supabase.rpc('get_my_streak');
+        if (!streakError && streakData) setStreak(streakData as StreakInfo);
+      } catch {
+        /* v1.3.0 DB 패치 전이면 조용히 생략 */
       }
 
       setData({
@@ -196,6 +208,7 @@ function Dashboard() {
     <div className="space-y-5 animate-fade-up">
       {/* ── 패치노트 (홈 최상단 · 누르면 버전별 내역 모달) ── */}
       <PatchNotesButton />
+      <GuideButton autoOpen />
 
       {error ? (
         <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
@@ -289,6 +302,7 @@ function Dashboard() {
             <p className="flex items-center gap-1.5 truncate text-sm font-bold text-white">
               <span className="truncate">{profile?.nickname}</span>
               <TitleBadge title={profile?.equipped_title} tone="gold" />
+              <StreakBadge weeks={streak?.week_streak} months={streak?.month_streak} size="xs" />
               <span className="shrink-0 text-[11px] font-medium text-steel">@{profile?.username}</span>
             </p>
             <p className="mt-0.5 truncate text-[11.5px] text-steel">

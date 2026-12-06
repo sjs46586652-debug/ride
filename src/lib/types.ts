@@ -223,7 +223,83 @@ export interface RankingRow {
   equipped_title?: string | null;
   is_rival?: boolean;
   gap_to_above?: number | null;
+  /** v1.3.0 · 연속 라이딩 인증 주 수 (🔥 N주 연속) */
+  streak_weeks?: number | null;
 }
+
+// ── v1.3.0 추가 기능 ─────────────────────────────────────────
+
+/** 연속 인증 스트릭 (get_my_streak / get_member_profile.streak) */
+export interface StreakInfo {
+  week_streak: number;
+  month_streak: number;
+  this_week_count: number;
+  this_month_count: number;
+  last_approved_at: string | null;
+}
+
+/** 라이더 한줄 팁 (quest_tips) */
+export type QuestTipType = 'parking' | 'holiday' | 'route' | 'general';
+
+export interface QuestTip {
+  id: string;
+  quest_id: string;
+  user_id: string;
+  tip_type: QuestTipType;
+  content: string;
+  created_at: string;
+  nickname: string;
+  avatar_url: string | null;
+  equipped_title: string | null;
+  is_mine: boolean;
+}
+
+export const QUEST_TIP_LABEL: Record<QuestTipType, string> = {
+  parking: '주차',
+  holiday: '휴무',
+  route: '노면·코스',
+  general: '기타',
+};
+
+export const QUEST_TIP_ICON: Record<QuestTipType, string> = {
+  parking: '🅿️',
+  holiday: '🚫',
+  route: '🛣️',
+  general: '💬',
+};
+
+/** 1:1 버그 제보·건의함 (feedback_reports) */
+export type FeedbackCategory = 'bug' | 'feature' | 'etc';
+export type FeedbackStatus = 'open' | 'in_progress' | 'resolved';
+
+export interface FeedbackReport {
+  id: string;
+  user_id: string;
+  category: FeedbackCategory;
+  title: string;
+  content: string;
+  app_version: string | null;
+  platform: string | null;
+  status: FeedbackStatus;
+  admin_reply: string | null;
+  replied_by: string | null;
+  replied_at: string | null;
+  created_at: string;
+  updated_at?: string;
+  profile?: { id: string; nickname: string; avatar_url: string | null } | null;
+}
+
+export const FEEDBACK_CATEGORY_LABEL: Record<FeedbackCategory, string> = {
+  bug: '버그 신고',
+  feature: '기능 건의',
+  etc: '기타 문의',
+};
+
+export const FEEDBACK_STATUS_LABEL: Record<FeedbackStatus, string> = {
+  open: '접수',
+  in_progress: '확인 중',
+  resolved: '답변 완료',
+};
 
 // ── 소셜 (활동 피드) ─────────────────────────────────────────
 export type ActivityPostType = 'manual' | 'quest_approved' | 'achievement' | 'ranking' | 'stamp';
@@ -335,7 +411,14 @@ export interface MemberProfileResult {
     stamp_count: number;
     quest_count: number;
     achievement_count: number;
+    /** v1.3.0 · 연속 인증 (🔥 N주 연속) */
+    week_streak?: number;
+    month_streak?: number;
+    this_week_count?: number;
+    last_approved_at?: string | null;
   };
+  /** v1.3.0 · 스트릭 상세 */
+  streak?: StreakInfo;
   achievements?: Array<{
     code: string;
     title: string;

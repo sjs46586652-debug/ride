@@ -9,6 +9,8 @@ import { ImageCropModal } from '@/components/ImageCropModal';
 import { ImageViewer } from '@/components/ImageViewer';
 import { QuestMapLinks } from '@/components/QuestMapLinks';
 import { TitleBadge } from '@/components/TitleBadge';
+import { QuestTips } from '@/components/QuestTips';
+import { CertCardButton } from '@/components/VerificationCard';
 import { Alert, Badge, EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/components/ui';
 import { CameraIcon, CheckIcon, ChevronLeftIcon, LockIcon, UploadIcon, XIcon } from '@/components/icons';
 import { createProofUrl, getSupabase, PROOF_BUCKET, readableError } from '@/lib/supabase';
@@ -494,6 +496,27 @@ function QuestDetail() {
           <p className="mt-2 text-[11px] text-steel">제출 {formatDateTime(activeSubmission.created_at)}</p>
           {activeSubmission.memo ? <p className="mt-1 text-[11.5px] text-white/70">메모 · {activeSubmission.memo}</p> : null}
 
+          {activeSubmission.status === 'approved' ? (
+            <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-ember-500/25 bg-ember-500/[0.07] px-3 py-2.5">
+              <p className="min-w-0 text-[11px] leading-relaxed text-ember-100/80">
+                완료를 자랑할 <span className="font-bold text-white/90">인증 카드</span>를 만들어 보세요
+              </p>
+              <CertCardButton
+                data={{
+                  nickname: profile?.nickname ?? '라이더',
+                  title: profile?.equipped_title,
+                  questTitle: quest.title,
+                  region: quest.region ?? null,
+                  points: quest.points,
+                  completedAt: activeSubmission.reviewed_at ?? activeSubmission.created_at,
+                  stampName: quest.stamp?.name ?? null,
+                }}
+                className="shrink-0 rounded-lg bg-ember-500 px-3 py-1.5 text-[10.5px] font-extrabold text-charcoal-950"
+                label="🖼️ 인증 카드 저장"
+              />
+            </div>
+          ) : null}
+
           {activeSubmission.status === 'pending' ? (
             <button type="button" className="btn-ghost mt-3 w-full" onClick={cancelPending} disabled={busy}>
               <XIcon className="h-4 w-4" /> 제출 취소
@@ -727,6 +750,9 @@ function QuestDetail() {
           </div>
         )}
       </section>
+
+      {/* 라이더 한줄 팁 (v1.3.0 · 12번) */}
+      <QuestTips questId={quest.id} userId={profile?.id} />
 
       {/* 제출 이력 */}
       {submissions.length > 1 ? (

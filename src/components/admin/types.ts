@@ -6,6 +6,7 @@ export type AdminTab =
   | 'achievements'
   | 'hall'
   | 'social'
+  | 'feedback'
   | 'settle'
   | 'logs';
 
@@ -18,6 +19,7 @@ export const ADMIN_ACTION_LABEL: Record<string, string> = {
   set_member_status: '회원 상태 변경',
   set_member_role: '역할 변경',
   handle_content_report: '신고 처리',
+  reply_feedback: '건의함 답변',
 };
 
 export const STATUS_TONE: Record<string, 'green' | 'blue' | 'red' | 'gray' | 'ember'> = {

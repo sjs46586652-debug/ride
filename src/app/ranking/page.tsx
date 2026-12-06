@@ -6,6 +6,7 @@ import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { Avatar, Badge, EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/components/ui';
 import { TitleBadge } from '@/components/TitleBadge';
+import { StreakBadge } from '@/components/StreakBadge';
 import { ChevronRightIcon, CrownIcon, FeedIcon, MedalIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
 import type { RankingRow, Season } from '@/lib/types';
@@ -415,6 +416,7 @@ function Ranking() {
                         <span className="min-w-0 flex-1 truncate text-[12px] font-bold text-white">
                           {row.nickname}
                           <TitleBadge title={row.equipped_title} className="ml-1" />
+                          {row.streak_weeks ? <StreakBadge weeks={row.streak_weeks} size="xs" className="ml-1" /> : null}
                         </span>
                         <span className={`shrink-0 text-[11px] font-extrabold ${gap > 0 ? 'text-rose-300' : 'text-emerald-300'}`}>
                           {gap > 0 ? `${formatNumber(gap)}P 뒤짐` : gap < 0 ? `${formatNumber(-gap)}P 앞섬` : '동점'}
@@ -549,6 +551,7 @@ function Ranking() {
                       <p className="flex items-center gap-1.5 truncate text-[12.5px] font-bold text-white">
                         <span className="truncate">{row.nickname}</span>
                         <TitleBadge title={row.equipped_title} />
+                        <StreakBadge weeks={row.streak_weeks} size="xs" />
                         {isMe ? <Badge tone="ember">나</Badge> : null}
                         {row.is_rival ? <Badge tone="purple">라이벌</Badge> : null}
                         {!isMe && (row.gap_to_above ?? 99) <= 10 && Number(row.rank_no) > 1 ? (

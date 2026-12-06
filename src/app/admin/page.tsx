@@ -14,6 +14,7 @@ import { AdminLogList } from '@/components/admin/AdminLogList';
 import { AchievementManager } from '@/components/admin/AchievementManager';
 import { HallOfFameManager } from '@/components/admin/HallOfFameManager';
 import { SocialManager } from '@/components/admin/SocialManager';
+import { FeedbackManager } from '@/components/admin/FeedbackManager';
 import { SeasonSettlement } from '@/components/admin/SeasonSettlement';
 import { getSupabase, readableError } from '@/lib/supabase';
 import { ROLE_LABEL, isAdminRole } from '@/lib/types';
@@ -29,6 +30,7 @@ const TABS: Array<{ id: TabId; label: string; icon: string }> = [
   { id: 'achievements', label: '업적', icon: '🏅' },
   { id: 'hall', label: '명예의 전당', icon: '🏆' },
   { id: 'social', label: '소셜', icon: '💬' },
+  { id: 'feedback', label: '건의함', icon: '🐞' },
   { id: 'settle', label: '시즌 결산', icon: '📄' },
   { id: 'logs', label: '로그', icon: '📜' },
 ];
@@ -52,12 +54,13 @@ function AdminShell() {
   const [pendingMembers, setPendingMembers] = useState(0);
   const [pendingSubmissions, setPendingSubmissions] = useState(0);
   const [pendingReports, setPendingReports] = useState(0);
+  const [pendingFeedback, setPendingFeedback] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const loadCounts = useCallback(async () => {
     try {
       const supabase = getSupabase();
-      const [membersRes, subsRes, reportsRes] = await Promise.all([
+      const [membersRes, subsRes, reportsRes, feedbackRes] = await Promise.all([
         isStaffOnly
           ? Promise.resolve({ count: 0 })
           : supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
@@ -65,10 +68,14 @@ function AdminShell() {
         isStaffOnly
           ? Promise.resolve({ count: 0 })
           : supabase.from('content_reports').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        isStaffOnly
+          ? Promise.resolve({ count: 0 })
+          : supabase.from('feedback_reports').select('id', { count: 'exact', head: true }).eq('status', 'open'),
       ]);
       setPendingMembers(membersRes.count ?? 0);
       setPendingSubmissions(subsRes.count ?? 0);
       setPendingReports(reportsRes.count ?? 0);
+      setPendingFeedback((feedbackRes as { count: number | null }).count ?? 0);
       setError(null);
     } catch (err) {
       setError(readableError(err));
@@ -109,7 +116,9 @@ function AdminShell() {
                 ? pendingSubmissions
                 : item.id === 'social' && pendingReports > 0
                   ? pendingReports
-                  : null;
+                  : item.id === 'feedback' && pendingFeedback > 0
+                    ? pendingFeedback
+                    : null;
           return (
             <button
               key={item.id}
@@ -131,13 +140,14 @@ function AdminShell() {
         })}
       </div>
 
-      {pendingMembers + pendingSubmissions + pendingReports > 0 ? (
+      {pendingMembers + pendingSubmissions + pendingReports + pendingFeedback > 0 ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-ember-500/20 bg-ember-500/[0.07] px-3.5 py-2.5 text-[11.5px] text-ember-200">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ember-400" />
           처리할 일이 있습니다
           {pendingMembers > 0 ? <Badge tone="ember">가입 {pendingMembers}건</Badge> : null}
           {pendingSubmissions > 0 ? <Badge tone="ember">검수 {pendingSubmissions}건</Badge> : null}
           {pendingReports > 0 ? <Badge tone="ember">신고 {pendingReports}건</Badge> : null}
+          {pendingFeedback > 0 ? <Badge tone="ember">건의 {pendingFeedback}건</Badge> : null}
         </div>
       ) : null}
 
@@ -148,6 +158,7 @@ function AdminShell() {
       {tab === 'achievements' ? <AchievementManager /> : null}
       {tab === 'hall' ? <HallOfFameManager /> : null}
       {tab === 'social' ? <SocialManager /> : null}
+      {tab === 'feedback' ? <FeedbackManager onChanged={loadCounts} /> : null}
       {tab === 'settle' ? <SeasonSettlement /> : null}
       {tab === 'logs' ? <AdminLogList /> : null}
 

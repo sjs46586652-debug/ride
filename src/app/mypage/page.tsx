@@ -8,6 +8,12 @@ import { useAuth } from '@/components/AuthProvider';
 import { ImageCropModal } from '@/components/ImageCropModal';
 import { TitleBadge } from '@/components/TitleBadge';
 import { ImageViewer } from '@/components/ImageViewer';
+import { FeedbackBox } from '@/components/FeedbackBox';
+import { GuideButton } from '@/components/AppGuide';
+import { StreakBadge } from '@/components/StreakBadge';
+import { CertCardButton } from '@/components/VerificationCard';
+import { webPushPermission, requestWebPushPermission, type WebPushPermission } from '@/lib/webPush';
+import { APP_VERSION } from '@/lib/patchNotes';
 import {
   Alert,
   Avatar,
@@ -39,6 +45,7 @@ import {
   type AppNotification,
   type PointLog,
   type Quest,
+  type StreakInfo,
   type Submission,
   type UserStamp,
 } from '@/lib/types';
@@ -84,6 +91,8 @@ function MyPageInner() {
   const [availableTitles, setAvailableTitles] = useState<Array<{ title: string; source: string; icon: string }>>([]);
   const [equippedTitle, setEquippedTitle] = useState<string | null>(null);
   const [titleBusy, setTitleBusy] = useState<string | null>(null);
+  const [streak, setStreak] = useState<StreakInfo | null>(null);
+  const [pushPermission, setPushPermission] = useState<WebPushPermission>('default');
 
   const [nickname, setNickname] = useState('');
   const [bikeModel, setBikeModel] = useState('');
@@ -135,6 +144,14 @@ function MyPageInner() {
       setNotifications((notifRes.data ?? []) as AppNotification[]);
       setStampCount(stampsRes.count ?? 0);
 
+      // 연속 인증 스트릭 (v1.3.0 · 14번)
+      try {
+        const { data: streakData, error: streakError } = await supabase.rpc('get_my_streak');
+        if (!streakError && streakData) setStreak(streakData as StreakInfo);
+      } catch {
+        /* v1.3.0 DB 패치 전이면 조용히 생략 */
+      }
+
       const pairs = await Promise.all(
         ((subsRes.data ?? []) as Submission[]).map(async (submission) => {
           const url = await createProofUrl(submission.image_path);
@@ -153,6 +170,10 @@ function MyPageInner() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    setPushPermission(webPushPermission());
+  }, []);
 
   useEffect(() => {
     setNickname(profile?.nickname ?? '');
@@ -357,6 +378,8 @@ function MyPageInner() {
       {error ? <Alert tone="error">{error}</Alert> : null}
       {notice ? <Alert tone="success">{notice}</Alert> : null}
 
+      <GuideButton />
+
       {/* 프로필 카드 */}
       <section className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-charcoal-900 p-5 shadow-card">
         <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-ember-500/15 blur-3xl" />
@@ -392,6 +415,7 @@ function MyPageInner() {
               <p className="truncate text-base font-extrabold text-white">{profile?.nickname}</p>
               <TitleBadge title={equippedTitle} tone="gold" />
               <Badge tone={profile?.role === 'member' ? 'gray' : 'ember'}>{ROLE_LABEL[profile?.role ?? 'member']}</Badge>
+              <StreakBadge weeks={streak?.week_streak} months={streak?.month_streak} showMonths />
             </div>
             <p className="mt-0.5 truncate text-[11.5px] text-steel">@{profile?.username}</p>
             <p className="mt-1 truncate text-[11.5px] text-steel">🏍️ {profile?.bike_model ?? '기종 미등록'}</p>
@@ -471,6 +495,52 @@ function MyPageInner() {
             {saving ? '저장 중…' : '저장'}
           </button>
         </div>
+      </section>
+
+      {/* 알림 설정 (v1.3.0 · 11번) */}
+      <section className="card-pad">
+        <SectionHeader title="🔔 알림 설정" subtitle="폰 상단 푸시 · 브라우저 알림" />
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-charcoal-950/40 px-3.5 py-3">
+          <div className="min-w-0">
+            <p className="text-[12px] font-bold text-white">
+              {pushPermission === 'granted'
+                ? '브라우저 알림 켜짐'
+                : pushPermission === 'denied'
+                  ? '브라우저 알림 차단됨'
+                  : pushPermission === 'unsupported'
+                    ? '이 브라우저는 알림을 지원하지 않습니다'
+                    : '브라우저 알림 꺼짐'}
+            </p>
+            <p className="mt-0.5 text-[10.5px] leading-relaxed text-steel">
+              {pushPermission === 'granted'
+                ? '앱을 켜 둔 동안 새 소식(승인·댓글·답변)이 시스템 알림으로 표시됩니다.'
+                : pushPermission === 'denied'
+                  ? '주소창 왼쪽 자물쇠 → 알림 → 허용으로 바꾸면 다시 받을 수 있어요.'
+                  : '승인·반려·댓글·건의 답변을 놓치지 않게 알려 드립니다.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={pushPermission === 'granted' || pushPermission === 'unsupported'}
+            onClick={async () => {
+              const result = await requestWebPushPermission();
+              setPushPermission(result);
+              if (result === 'granted') setNotice('브라우저 알림을 켰습니다.');
+              else if (result === 'denied') setError('브라우저에서 알림이 차단되었습니다. 사이트 설정에서 허용해 주세요.');
+            }}
+            className={`shrink-0 rounded-xl px-3 py-2 text-[11px] font-extrabold transition ${
+              pushPermission === 'granted'
+                ? 'bg-emerald-500/15 text-emerald-300'
+                : 'bg-ember-500 text-charcoal-950 disabled:opacity-40'
+            }`}
+          >
+            {pushPermission === 'granted' ? '켜짐 ✓' : '알림 켜기'}
+          </button>
+        </div>
+        <p className="mt-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[10.5px] leading-relaxed text-steel">
+          📱 Team Yuja 앱(APK)에서는 로그인하면 자동으로 등록되어 <span className="font-bold text-white/80">앱이 꺼져 있어도</span> 폰
+          상단 알림을 받습니다 (v1.3.0 새 APK 필요 · OTA 패치만으로는 푸시 권한을 켤 수 없어요).
+        </p>
       </section>
 
       {/* 새 기능 바로가기 */}
@@ -635,22 +705,36 @@ function MyPageInner() {
         ) : (
           <div className="card divide-y divide-white/[0.05] overflow-hidden p-0">
             {completedMissions.map((mission) => (
-              <Link
+              <div
                 key={mission.id}
-                href={`/quests/${mission.questId}`}
                 className="flex items-center gap-3 px-3.5 py-3 transition hover:bg-white/[0.03]"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-base">
                   ✅
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[12.5px] font-bold text-white">{mission.title}</p>
+                  <Link href={`/quests/${mission.questId}`} className="block truncate text-[12.5px] font-bold text-white hover:text-ember-200">
+                    {mission.title}
+                  </Link>
                   <p className="mt-0.5 text-[10.5px] text-steel">{formatDateTime(mission.completedAt)} 완료</p>
+                  <div className="mt-1.5">
+                    <CertCardButton
+                      data={{
+                        nickname: profile?.nickname ?? '라이더',
+                        title: equippedTitle,
+                        questTitle: mission.title,
+                        region: null,
+                        points: mission.points,
+                        completedAt: mission.completedAt,
+                      }}
+                      label="인증 카드 저장"
+                    />
+                  </div>
                 </div>
                 <span className="shrink-0 rounded-full border border-ember-500/25 bg-ember-500/10 px-2 py-0.5 text-[11.5px] font-extrabold text-ember-300">
                   +{formatPoints(mission.points)}
                 </span>
-              </Link>
+              </div>
             ))}
           </div>
         )}
@@ -748,6 +832,9 @@ function MyPageInner() {
         <StatCard label="반려" value={rejectedCount} unit="건" icon={<TrophyIcon className="h-4 w-4" />} />
       </section>
 
+      {/* 건의함 (v1.3.0 · 20번) */}
+      {profile ? <FeedbackBox userId={profile.id} /> : null}
+
       <section className="card-pad space-y-3">
         <p className="text-[12px] font-bold text-white">앱 설치</p>
         <p className="text-[11px] leading-relaxed text-steel">
@@ -773,7 +860,7 @@ function MyPageInner() {
       </section>
 
       <p className="pb-2 text-center text-[10px] leading-relaxed text-steel/70">
-        Team Yuja v1.0 · 안전 장비 착용, 안전 운전 🏍️
+        Team Yuja v{APP_VERSION} · 안전 장비 착용, 안전 운전 🏍️
       </p>
 
       {viewer ? (

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, EmptyState, Modal, SectionHeader } from '@/components/ui';
 import { CheckIcon, DownloadIcon, RefreshIcon, XIcon } from '@/components/icons';
 import { createProofUrl, getSupabase, readableError } from '@/lib/supabase';
+import { triggerPushDispatch } from '@/lib/pushClient';
 import { useAuth } from '@/components/AuthProvider';
 import { SUBMISSION_STATUS_LABEL, type Profile, type Quest, type Submission, type SubmissionStatus } from '@/lib/types';
 import { downloadCsv, formatDateTime, formatPoints, todayStamp } from '@/lib/utils';
@@ -132,6 +133,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
         }`
       );
       setDetail(null);
+      triggerPushDispatch();
       await afterChange();
     } catch (err) {
       setError(readableError(err));
@@ -167,6 +169,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
     setBusy(false);
     setNotice(`일괄 승인 완료 · 성공 ${ok}건${failures.length ? ` / 실패 ${failures.length}건` : ''}`);
     if (failures.length) setError(failures[0]);
+    if (ok > 0) triggerPushDispatch();
     await afterChange();
   };
 
@@ -215,6 +218,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
       } else {
         setNotice('반려 처리했습니다. 사유가 회원에게 알림으로 전달됩니다.');
       }
+      triggerPushDispatch();
       setReasonModal(null);
       setReason('');
       setDetail(null);

@@ -214,6 +214,21 @@ ride-quest/
 
 추가되는 것: 프로필 공개 설정, 업적 등급·분류·이미지, 월간 랭킹 스냅샷, 명예의 전당(+이력), 활동 피드·좋아요·댓글·신고, `get_ranking_v2` / `get_member_profile` / `get_achievement_progress` RPC, `feed-images` 버킷.
 
+### v1.3.0 업데이트 적용 (푸시 · 한줄 팁 · 스트릭 · 인증 카드 · 가이드 · 건의함)
+
+1. **SQL Editor** → New query → `supabase/migration_v4.sql` 전체 실행 (또는 통합본 `ride-quest-fix-patch.sql` 를 다시 실행).
+2. Vercel → **Settings → Environment Variables** 에 아래를 추가하고 **Redeploy** 하면 폰 푸시까지 켜집니다.
+   - `SUPABASE_SERVICE_ROLE_KEY` : Supabase → Project Settings → API → `service_role` (절대 공개 금지)
+   - `PUSH_DISPATCH_SECRET` (선택) : 아무 긴 문자열. 넣으면 `/api/push/send` 호출 시 `x-push-secret` 헤더가 필요합니다.
+   - `NEXT_PUBLIC_SITE_URL` (선택) : 예) `https://ride-ride18.vercel.app` — 알림을 눌렀을 때 열 주소
+3. 발송 확인: 브라우저에서 `GET /api/push/send` → `{ pending: N }`, `POST /api/push/send` → `{ sent, skipped, failed }`.
+   서비스 롤 키가 없으면 `skipped: "no-service-role-key"` 만 돌려주고 **아무 것도 보내지 않습니다**(앱은 정상).
+4. 알림 큐는 `notifications` INSERT 시 DB 트리거가 자동으로 쌓습니다. 앱이 잠깐 꺼져 있어도 다음 호출 때 밀린 알림이 나갑니다.
+
+> 웹(PWA)은 브라우저 알림 권한을 허용하면 **앱을 켜 둔 동안** 새 알림을 시스템 알림으로 띄웁니다.
+> 폰 상단 푸시(앱이 꺼져 있어도)는 **Team Yuja 앱(APK) v1.3.0 새 빌드**에서 동작합니다. 기존 APK는 OTA 패치 후에도
+> 푸시 모듈이 없어 "새 APK 필요" 안내만 보이며 크래시하지 않습니다.
+
 ---
 
 ## 7. 3단계 · 인증(Auth) 설정

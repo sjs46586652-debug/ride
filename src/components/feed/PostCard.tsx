@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Avatar, Badge } from '@/components/ui';
 import { TitleBadge } from '@/components/TitleBadge';
+import { triggerPushDispatch } from '@/lib/pushClient';
 import { ChatIcon, FlagIcon, HeartIcon, XIcon } from '@/components/icons';
 import { cn, timeAgo } from '@/lib/utils';
 import type { ActivityPost, PostComment, UserRole } from '@/lib/types';
@@ -123,6 +124,7 @@ export function PostCard({
     setSending(true);
     try {
       await onAddComment(post, text, replyTo?.id ?? null);
+      triggerPushDispatch();
       setComment('');
       setReplyTo(null);
       setExpanded(true);
