@@ -64,8 +64,11 @@ function AdminShell() {
       const query = href ? href.split('?')[1] ?? '' : window.location.search.replace(/^\?/, '');
       const requested = new URLSearchParams(query).get('tab');
       if (!requested) return;
-      const allowed = isStaffOnly ? STAFF_TABS : TABS.map((item) => item.id);
-      if ((allowed as string[]).includes(requested)) setTab(requested as TabId);
+      if (isStaffOnly) {
+        setTab('reviews');
+        return;
+      }
+      if (TABS.some((item) => item.id === requested)) setTab(requested as TabId);
     };
     apply();
     const handler = (event: Event) => {
