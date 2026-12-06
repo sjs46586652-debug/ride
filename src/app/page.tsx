@@ -9,6 +9,7 @@ import { Avatar, Badge, EmptyState, ProgressBar, ProgressRing, ScreenLoader, Sec
 import { BellIcon, ChevronRightIcon, CrownIcon, FeedIcon, MedalIcon, RouteIcon, TrophyIcon } from '@/components/icons';
 import { PatchNotesButton } from '@/components/PatchNotes';
 import { GuideButton } from '@/components/AppGuide';
+import { FeatureSearch } from '@/components/FeatureSearch';
 import { StreakBadge } from '@/components/StreakBadge';
 import { TitleBadge } from '@/components/TitleBadge';
 import { getSupabase, readableError } from '@/lib/supabase';
@@ -206,6 +207,9 @@ function Dashboard() {
 
   return (
     <div className="space-y-5 animate-fade-up">
+      {/* ── 기능 검색 (v1.3.3) · 건의함·알림 설정·관리자 탭까지 바로 이동 ── */}
+      <FeatureSearch variant="home" />
+
       {/* ── 패치노트 (홈 최상단 · 누르면 버전별 내역 모달) ── */}
       <PatchNotesButton />
       <GuideButton autoOpen />
@@ -623,7 +627,7 @@ function Dashboard() {
       </section>
 
       {/* ── 공지사항 ──────────────────────────────────── */}
-      <section className="pb-2">
+      <section id="notices" className="scroll-mt-20 pb-2">
         <SectionHeader title="공지사항" subtitle="운영진 소식" />
         {data && data.notices.length > 0 ? (
           <div className="space-y-2">

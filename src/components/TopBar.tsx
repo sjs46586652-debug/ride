@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useAuth } from './AuthProvider';
 import { Avatar } from './ui';
 import { BellIcon, ShieldIcon } from './icons';
+import { FeatureSearch } from './FeatureSearch';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import { formatPoints, isAdmin } from '@/lib/utils';
 
@@ -53,10 +54,12 @@ export function TopBar() {
         </Link>
 
         <div className="flex items-center gap-1.5">
+          <FeatureSearch variant="header" />
+
           {profile ? (
             <Link
               href="/mypage"
-              className="flex items-center gap-1.5 rounded-full border border-ember-500/25 bg-ember-500/10 px-2.5 py-1"
+              className="hidden items-center gap-1.5 rounded-full border border-ember-500/25 bg-ember-500/10 px-2.5 py-1 min-[440px]:flex"
             >
               <span className="text-[10px] font-bold text-ember-400">P</span>
               <span className="text-[12px] font-extrabold text-ember-200">

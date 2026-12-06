@@ -57,6 +57,25 @@ function AdminShell() {
   const [pendingFeedback, setPendingFeedback] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
+  // 기능 검색(v1.3.3) — /admin?tab=feedback 처럼 해당 탭으로 바로 열립니다.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const apply = (href?: string) => {
+      const query = href ? href.split('?')[1] ?? '' : window.location.search.replace(/^\?/, '');
+      const requested = new URLSearchParams(query).get('tab');
+      if (!requested) return;
+      const allowed = isStaffOnly ? STAFF_TABS : TABS.map((item) => item.id);
+      if ((allowed as string[]).includes(requested)) setTab(requested as TabId);
+    };
+    apply();
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ href?: string }>).detail;
+      apply(detail?.href);
+    };
+    window.addEventListener('rq:navigate', handler);
+    return () => window.removeEventListener('rq:navigate', handler);
+  }, [isStaffOnly]);
+
   const loadCounts = useCallback(async () => {
     try {
       const supabase = getSupabase();

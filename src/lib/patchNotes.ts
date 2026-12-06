@@ -7,7 +7,7 @@
  * 날짜는 'YYYY-MM-DD' 로 적고, 목록은 항상 최신순으로 정렬해 두세요.
  */
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.3.3';
 
 export const APP_NAME = 'Team Yuja';
 
@@ -24,6 +24,18 @@ export interface PatchNoteEntry {
 
 /** 최신 버전이 맨 위 */
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.3',
+    date: '2026-12-06',
+    title: '기능 검색 · 바로 이동 — 건의함 · 알림 설정 · 관리자 탭까지 한 번에',
+    highlights: [
+      '🔍 기능 검색 — 홈 상단과 모든 화면 위쪽 🔍 버튼에서 “건의함”, “알림”, “명예”처럼 치면 그 화면으로 바로 이동합니다',
+      '🐞 건의함은 어디에? — 회원은 마이페이지 → 건의함에서 제보하고, 운영진은 관리자 콘솔 → 건의함에서 답변합니다. 검색창에서 바로 열 수 있어요',
+      '💡 자주 찾는 기능 칩 — 건의함 · 이용 가이드 · 명예의 전당 · 알림 설정 · 스탬프 도감',
+      '🔗 바로가기 주소 — /mypage?section=feedback, /admin?tab=feedback 처럼 링크로도 특정 구역·탭을 바로 열 수 있습니다',
+      '🛡️ 관리자 항목(검수·회원·콘텐츠·건의 답변)은 관리자·최고 관리자·스태프 권한에 맞게만 검색됩니다',
+    ],
+  },
   {
     version: '1.3.0',
     date: '2026-12-06',

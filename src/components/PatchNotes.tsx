@@ -13,6 +13,16 @@ import { ChevronRightIcon, XIcon } from './icons';
 export function PatchNotesButton() {
   const [open, setOpen] = useState(false);
 
+  // 기능 검색(v1.3.3)에서 "패치노트"를 고르면 바로 열립니다. (다른 화면에서도 동작)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('open') === 'patchnotes') setOpen(true);
+    const handler = () => setOpen(true);
+    window.addEventListener('rq:open-patchnotes', handler);
+    return () => window.removeEventListener('rq:open-patchnotes', handler);
+  }, []);
+
   return (
     <>
       <button

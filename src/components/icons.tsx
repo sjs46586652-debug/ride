@@ -235,3 +235,12 @@ export function FeedIcon({ className = base, strokeWidth = 1.8 }: IconProps) {
     </svg>
   );
 }
+
+export function SearchIcon({ className = base, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4.5 4.5" />
+    </svg>
+  );
+}

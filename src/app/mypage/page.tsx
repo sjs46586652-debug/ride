@@ -175,6 +175,45 @@ function MyPageInner() {
     setPushPermission(webPushPermission());
   }, []);
 
+  /**
+   * 기능 검색(v1.3.3)에서 "건의함", "푸시 알림 설정" 등을 고르면
+   * /mypage?section=feedback 처럼 들어와 해당 구역으로 자동 스크롤합니다.
+   * 이미 마이페이지에 있어도(search 만 바뀌는 경우) rq:navigate 이벤트로 처리합니다.
+   */
+  const [spotlight, setSpotlight] = useState<string | null>(null);
+  const [arrival, setArrival] = useState<{ section: string; at: number } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const apply = (href?: string) => {
+      const query = href ? href.split('?')[1] ?? '' : window.location.search.replace(/^\?/, '');
+      const section = new URLSearchParams(query).get('section');
+      if (section) setArrival({ section, at: Date.now() });
+    };
+    apply();
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ href?: string }>).detail;
+      apply(detail?.href);
+    };
+    window.addEventListener('rq:navigate', handler);
+    return () => window.removeEventListener('rq:navigate', handler);
+  }, [loading]);
+
+  useEffect(() => {
+    if (!arrival) return;
+    const scrollTimer = window.setTimeout(() => {
+      const target = document.getElementById(arrival.section);
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setSpotlight(arrival.section);
+    }, 280);
+    const clearTimer = window.setTimeout(() => setSpotlight(null), 4200);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [arrival]);
+
   useEffect(() => {
     setNickname(profile?.nickname ?? '');
     setBikeModel(profile?.bike_model ?? '');
@@ -354,6 +393,20 @@ function MyPageInner() {
   const approvedCount = submissions.filter((s) => s.status === 'approved').length;
   const rejectedCount = submissions.filter((s) => s.status === 'rejected').length;
 
+  // 기능 검색(v1.3.3)으로 도착한 구역을 잠깐 테두리로 강조합니다.
+  const spot = (id: string) =>
+    spotlight === id ? 'ring-2 ring-ember-500/60 ring-offset-2 ring-offset-charcoal-950' : '';
+  const ARRIVED_LABEL: Record<string, string> = {
+    profile: '내 프로필 · 프로필 수정',
+    push: '푸시 알림 설정',
+    notifications: '알림 목록',
+    submissions: '내 제출 내역',
+    missions: '완료한 미션 · 획득 점수',
+    points: '포인트 내역',
+    feedback: '건의함',
+    app: '앱 설치 · 로그아웃',
+  };
+
   return (
     <div className="animate-fade-up space-y-5">
       <header className="flex items-end justify-between">
@@ -378,10 +431,23 @@ function MyPageInner() {
       {error ? <Alert tone="error">{error}</Alert> : null}
       {notice ? <Alert tone="success">{notice}</Alert> : null}
 
+      {arrival ? (
+        <Alert tone="info" className="flex items-center justify-between gap-2">
+          <span>🔍 ‘{ARRIVED_LABEL[arrival.section] ?? arrival.section}’ 위치로 이동했습니다.</span>
+          <button
+            type="button"
+            onClick={() => setArrival(null)}
+            className="shrink-0 text-[10.5px] font-bold text-sky-200/80 hover:text-white"
+          >
+            닫기 ✕
+          </button>
+        </Alert>
+      ) : null}
+
       <GuideButton />
 
       {/* 프로필 카드 */}
-      <section className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-charcoal-900 p-5 shadow-card">
+      <section id="profile" className={`relative scroll-mt-20 overflow-hidden rounded-3xl border border-white/[0.07] bg-charcoal-900 p-5 shadow-card transition ${spot('profile')}`}>
         <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-ember-500/15 blur-3xl" />
         <div className="relative flex items-center gap-4">
           <div className="relative">
@@ -498,7 +564,7 @@ function MyPageInner() {
       </section>
 
       {/* 알림 설정 (v1.3.0 · 11번) */}
-      <section className="card-pad">
+      <section id="push" className={`card-pad scroll-mt-20 transition ${spot('push')}`}>
         <SectionHeader title="🔔 알림 설정" subtitle="폰 상단 푸시 · 브라우저 알림" />
         <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-charcoal-950/40 px-3.5 py-3">
           <div className="min-w-0">
@@ -560,7 +626,7 @@ function MyPageInner() {
       </section>
 
       {/* 내 제출 내역 */}
-      <section id="submissions" className="scroll-mt-20">
+      <section id="submissions" className={`scroll-mt-20 rounded-2xl transition ${spot('submissions')}`}>
         <SectionHeader
           title="내 제출 내역"
           subtitle={`최근 ${submissions.length}건 · 검수중 ${submissionCounts.pending}건 · 반려 ${rejectedCount}건`}
@@ -689,7 +755,7 @@ function MyPageInner() {
       </section>
 
       {/* 완료한 미션 · 획득 점수 */}
-      <section id="missions" className="scroll-mt-20">
+      <section id="missions" className={`scroll-mt-20 rounded-2xl transition ${spot('missions')}`}>
         <SectionHeader
           title="완료한 미션 · 획득 점수"
           subtitle={`${completedMissions.length}건 · 합계 ${formatPoints(
@@ -741,7 +807,7 @@ function MyPageInner() {
       </section>
 
       {/* 포인트 내역 */}
-      <section>
+      <section id="points" className={`scroll-mt-20 rounded-2xl transition ${spot('points')}`}>
         <SectionHeader title="포인트 내역" subtitle="최근 30건" />
         {pointLogs.length === 0 ? (
           <div className="card px-4 py-6 text-center text-[11.5px] text-steel">포인트 변동 내역이 없습니다.</div>
@@ -778,7 +844,7 @@ function MyPageInner() {
       </section>
 
       {/* 알림 */}
-      <section id="notifications" className="scroll-mt-20">
+      <section id="notifications" className={`scroll-mt-20 rounded-2xl transition ${spot('notifications')}`}>
         <SectionHeader
           title="알림"
           subtitle={unreadCount > 0 ? `읽지 않은 알림 ${unreadCount}건` : '모두 읽었습니다'}
@@ -833,9 +899,11 @@ function MyPageInner() {
       </section>
 
       {/* 건의함 (v1.3.0 · 20번) */}
-      {profile ? <FeedbackBox userId={profile.id} /> : null}
+      <div id="feedback" className={`scroll-mt-20 rounded-2xl transition ${spot('feedback')}`}>
+        {profile ? <FeedbackBox userId={profile.id} /> : null}
+      </div>
 
-      <section className="card-pad space-y-3">
+      <section id="app" className={`card-pad scroll-mt-20 space-y-3 transition ${spot('app')}`}>
         <p className="text-[12px] font-bold text-white">앱 설치</p>
         <p className="text-[11px] leading-relaxed text-steel">
           홈 화면에 추가하면 앱처럼 전체 화면으로 실행됩니다.

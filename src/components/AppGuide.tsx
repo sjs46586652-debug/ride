@@ -44,6 +44,22 @@ export function GuideButton({ autoOpen = false }: { autoOpen?: boolean }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
 
+  // 기능 검색(v1.3.3)에서 "이용 가이드"를 고르면 바로 열립니다.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('open') === 'guide') {
+      setStep(0);
+      setOpen(true);
+    }
+    const handler = () => {
+      setStep(0);
+      setOpen(true);
+    };
+    window.addEventListener('rq:open-guide', handler);
+    return () => window.removeEventListener('rq:open-guide', handler);
+  }, []);
+
   useEffect(() => {
     if (!autoOpen || typeof window === 'undefined') return;
     try {
