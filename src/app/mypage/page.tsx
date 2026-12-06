@@ -163,6 +163,32 @@ function MyPageInner() {
     [submissions, submissionFilter]
   );
 
+  // 언제 · 무슨 미션을 깨서 몇 점을 받았는지 (승인된 제출 + 실제 지급 로그 기준)
+  const completedMissions = useMemo(() => {
+    const sumBySubmission = new Map<string, number>();
+    for (const log of pointLogs) {
+      if (!log.submission_id) continue;
+      if (log.type !== 'earn' && log.type !== 'adjust') continue;
+      sumBySubmission.set(log.submission_id, (sumBySubmission.get(log.submission_id) ?? 0) + Number(log.amount ?? 0));
+    }
+    return submissions
+      .filter((submission) => submission.status === 'approved')
+      .map((submission) => {
+        const quest = submission.quest as Quest | undefined;
+        const points = sumBySubmission.has(submission.id)
+          ? (sumBySubmission.get(submission.id) ?? 0)
+          : Number(quest?.points ?? 0);
+        return {
+          id: submission.id,
+          questId: submission.quest_id,
+          title: quest?.title ?? '삭제된 퀘스트',
+          points,
+          completedAt: submission.reviewed_at ?? submission.created_at,
+        };
+      })
+      .sort((a, b) => (a.completedAt < b.completedAt ? 1 : -1));
+  }, [submissions, pointLogs]);
+
   const saveProfile = async () => {
     if (!profile) return;
     if (nickname.trim().length < 2) {
@@ -546,6 +572,44 @@ function MyPageInner() {
                 </div>
               );
             })}
+          </div>
+        )}
+      </section>
+
+      {/* 완료한 미션 · 획득 점수 */}
+      <section id="missions" className="scroll-mt-20">
+        <SectionHeader
+          title="완료한 미션 · 획득 점수"
+          subtitle={`${completedMissions.length}건 · 합계 ${formatPoints(
+            completedMissions.reduce((sum, mission) => sum + mission.points, 0)
+          )}`}
+        />
+        {completedMissions.length === 0 ? (
+          <EmptyState
+            icon="✅"
+            title="아직 완료한 미션이 없습니다"
+            description="퀘스트에 참여해 사진을 올리면 운영진 승인 후 이곳에 기록됩니다."
+          />
+        ) : (
+          <div className="card divide-y divide-white/[0.05] overflow-hidden p-0">
+            {completedMissions.map((mission) => (
+              <Link
+                key={mission.id}
+                href={`/quests/${mission.questId}`}
+                className="flex items-center gap-3 px-3.5 py-3 transition hover:bg-white/[0.03]"
+              >
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-base">
+                  ✅
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12.5px] font-bold text-white">{mission.title}</p>
+                  <p className="mt-0.5 text-[10.5px] text-steel">{formatDateTime(mission.completedAt)} 완료</p>
+                </div>
+                <span className="shrink-0 rounded-full border border-ember-500/25 bg-ember-500/10 px-2 py-0.5 text-[11.5px] font-extrabold text-ember-300">
+                  +{formatPoints(mission.points)}
+                </span>
+              </Link>
+            ))}
           </div>
         )}
       </section>

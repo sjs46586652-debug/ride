@@ -14,8 +14,9 @@ import {
   TIER_RING,
   TIER_TONE,
   type MemberProfileResult,
+  type CompletedMission,
 } from '@/lib/types';
-import { formatDate, formatNumber, formatPoints, isAdmin } from '@/lib/utils';
+import { formatDate, formatDateTime, formatNumber, formatPoints, isAdmin } from '@/lib/utils';
 
 export default function MemberProfilePage() {
   return (
@@ -168,6 +169,12 @@ function MemberProfile() {
         </div>
       ) : (
         <>
+          <MissionHistorySection
+            personName={isMe ? '내' : person.nickname}
+            missions={data.completed_missions}
+            viewerIsSelf={Boolean(isMe)}
+          />
+
           <section>
             <SectionHeader
               title="보유 업적"
@@ -233,5 +240,72 @@ function MemberProfile() {
         프로필 공개 범위는 마이페이지에서 언제든 바꿀 수 있습니다
       </p>
     </div>
+  );
+}
+
+/** 완료한 미션 · 획득 점수 — 날짜/시간 · 미션 이름 · +몇 P */
+function MissionHistorySection({
+  personName,
+  missions,
+  viewerIsSelf,
+}: {
+  personName: string;
+  missions?: CompletedMission[];
+  viewerIsSelf: boolean;
+}) {
+  const list = missions ?? [];
+  const total = list.reduce((sum, mission) => sum + Number(mission.points_earned ?? 0), 0);
+
+  return (
+    <section>
+      <SectionHeader
+        title="완료한 미션 · 획득 점수"
+        subtitle={
+          missions === undefined
+            ? '미션 내역을 준비 중입니다'
+            : `${list.length}건 · 합계 ${formatPoints(total)}`
+        }
+        action={
+          viewerIsSelf ? (
+            <Link href="/quests" className="text-[11px] font-semibold text-steel hover:text-white">
+              퀘스트 →
+            </Link>
+          ) : null
+        }
+      />
+
+      {missions === undefined ? (
+        <div className="card px-4 py-5 text-center text-[11.5px] leading-relaxed text-steel">
+          미션 내역은 운영진이 DB 업데이트를 적용하면 표시됩니다.
+        </div>
+      ) : list.length === 0 ? (
+        <div className="card px-4 py-5 text-center text-[11.5px] text-steel">
+          {viewerIsSelf ? '아직 완료한 미션이 없습니다. 퀘스트에 참여하면 여기에 쌓입니다.' : `${personName} 님이 아직 완료한 미션이 없습니다.`}
+        </div>
+      ) : (
+        <div className="card divide-y divide-white/[0.05] overflow-hidden p-0">
+          {list.map((mission) => (
+            <Link
+              key={mission.submission_id}
+              href={`/quests/${mission.quest_id}`}
+              className="flex items-center gap-3 px-3.5 py-3 transition hover:bg-white/[0.03]"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-base">
+                ✅
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12.5px] font-bold text-white">{mission.quest_title}</p>
+                <p className="mt-0.5 text-[10.5px] text-steel">
+                  {formatDateTime(mission.completed_at)} 완료
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full border border-ember-500/25 bg-ember-500/10 px-2 py-0.5 text-[11.5px] font-extrabold text-ember-300">
+                +{formatNumber(mission.points_earned ?? 0)}P
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

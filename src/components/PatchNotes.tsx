@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { APP_VERSION, PATCH_NOTES } from '@/lib/patchNotes';
+import { APP_VERSION, LATEST_PATCH_NOTE, PATCH_NOTES } from '@/lib/patchNotes';
 import { formatDate } from '@/lib/utils';
 import { ChevronRightIcon, XIcon } from './icons';
 
@@ -36,7 +36,7 @@ export function PatchNotesButton() {
             </span>
           </span>
           <span className="mt-0.5 block truncate text-[11px] font-semibold text-ember-100/80">
-            Team Yuja 브랜딩 · 포인트 회수 · 업적 정리
+            {LATEST_PATCH_NOTE?.title ?? '업데이트 내역을 확인하세요'}
           </span>
         </span>
         <ChevronRightIcon className="relative h-4 w-4 shrink-0 text-ember-300/80 transition group-hover:translate-x-0.5" />

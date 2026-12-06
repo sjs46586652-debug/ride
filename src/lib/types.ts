@@ -330,6 +330,17 @@ export interface MemberProfileResult {
     image_url: string | null;
     awarded_at: string;
   }>;
+  /** 승인된 제출 기준 완료한 미션 내역 (최신순 최대 50건, 비공개 타인은 빈 배열) */
+  completed_missions?: CompletedMission[];
+}
+
+/** get_member_profile 이 돌려주는 "언제 · 무슨 미션 · 몇 점" 한 줄 */
+export interface CompletedMission {
+  submission_id: string;
+  quest_id: string;
+  quest_title: string;
+  points_earned: number;
+  completed_at: string;
 }
 
 export const TIER_LABEL: Record<AchievementTier, string> = {

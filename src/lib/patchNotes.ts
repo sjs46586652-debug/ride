@@ -7,7 +7,7 @@
  * 날짜는 'YYYY-MM-DD' 로 적고, 목록은 항상 최신순으로 정렬해 두세요.
  */
 
-export const APP_VERSION = '1.1.1';
+export const APP_VERSION = '1.1.2';
 
 export const APP_NAME = 'Team Yuja';
 
@@ -24,6 +24,18 @@ export interface PatchNoteEntry {
 
 /** 최신 버전이 맨 위 */
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.1.2',
+    date: '2026-12-06',
+    title: '회원 프로필에 완료한 미션 · 획득 점수',
+    highlights: [
+      '회원 프로필에 “완료한 미션 · 획득 점수” 추가 — 언제 · 무슨 미션을 깨서 몇 점을 받았는지 최신순으로 보여줍니다 (최대 50건)',
+      '마이 탭 “내 활동”에도 같은 내역 — 내가 받은 점수를 한눈에 확인',
+      '실제 지급된 포인트로 표시 — 퀘스트 점수를 나중에 수정했거나 보너스 조정이 있었으면 실제 받은 점수로 표시',
+      '비공개 프로필 보호 — 프로필을 비공개로 둔 회원의 미션 내역은 본인과 운영진만 볼 수 있습니다',
+      '(DB) get_member_profile 업데이트 — 운영진이 SQL 패치를 실행하면 적용됩니다',
+    ],
+  },
   {
     version: '1.1.1',
     date: '2026-12-06',

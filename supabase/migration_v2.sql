@@ -894,6 +894,7 @@ declare
   v_stamp_count  integer;
   v_quest_count  integer;
   v_achievements jsonb;
+  v_missions     jsonb;
 begin
   if not (public.is_approved() or v_admin) then
     raise exception '승인된 회원만 프로필을 볼 수 있습니다.' using errcode = '42501';
@@ -915,7 +916,8 @@ begin
         'id', v_profile.id,
         'nickname', v_profile.nickname,
         'avatar_url', v_profile.avatar_url
-      )
+      ),
+      'completed_missions', '[]'::jsonb
     );
   end if;
 
@@ -938,6 +940,38 @@ begin
   join public.achievements a on a.id = ua.achievement_id
   where ua.user_id = p_user_id;
 
+  -- 완료한 미션 · 획득 점수 — 승인된 제출만, 최신순 50건.
+  -- 점수는 그 제출물에 실제로 쌓인 earn/adjust 로그 합계, 로그가 없으면 퀘스트 기본 점수.
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'submission_id', s.id,
+           'quest_id',     s.quest_id,
+           'quest_title',  s.quest_title,
+           'points_earned', case when s.log_count > 0 then s.log_amount else coalesce(s.quest_points, 0) end,
+           'completed_at', s.completed_at) order by s.completed_at desc), '[]'::jsonb)
+    into v_missions
+  from (
+    select sub.id,
+           sub.quest_id,
+           q.title as quest_title,
+           q.points as quest_points,
+           coalesce(sub.reviewed_at, sub.created_at) as completed_at,
+           pl.log_count,
+           pl.log_amount
+      from public.submissions sub
+      join public.quests q on q.id = sub.quest_id
+      left join lateral (
+        select count(*)::int as log_count,
+               coalesce(sum(l.amount), 0)::int as log_amount
+          from public.point_logs l
+         where l.submission_id = sub.id
+           and l.type in ('earn', 'adjust')
+      ) pl on true
+     where sub.user_id = p_user_id
+       and sub.status = 'approved'
+     order by coalesce(sub.reviewed_at, sub.created_at) desc
+     limit 50
+  ) s;
+
   return jsonb_build_object(
     'is_public', true,
     'is_self', v_is_self,
@@ -956,7 +990,8 @@ begin
       'quest_count', v_quest_count,
       'achievement_count', jsonb_array_length(v_achievements)
     ),
-    'achievements', v_achievements
+    'achievements', v_achievements,
+    'completed_missions', coalesce(v_missions, '[]'::jsonb)
   );
 end $$;
 
