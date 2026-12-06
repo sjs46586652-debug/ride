@@ -17,9 +17,12 @@ import { isAdminRole, STATUS_LABEL } from '@/lib/types';
 export function RequireAuth({
   children,
   adminOnly = false,
+  allowStaff = false,
 }: {
   children: ReactNode;
   adminOnly?: boolean;
+  /** 스태프(사진 검수 전용)도 들어올 수 있는 화면 */
+  allowStaff?: boolean;
 }) {
   const { configured, loading, session, profile, signOut, refreshProfile } = useAuth();
   const router = useRouter();
@@ -61,7 +64,7 @@ export function RequireAuth({
     return <StatusScreen status={profile.status} reason={profile.reject_reason} />;
   }
 
-  if (adminOnly && !isAdminRole(profile.role)) {
+  if (adminOnly && !isAdminRole(profile.role) && !(allowStaff && profile.role === 'staff')) {
     return (
       <div className="mx-auto max-w-md px-5 py-20 text-center">
         <ShieldIcon className="mx-auto h-10 w-10 text-rose-400/80" />

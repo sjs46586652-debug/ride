@@ -8,6 +8,7 @@ import { RidingTip } from '@/components/RidingTip';
 import { Avatar, Badge, EmptyState, ProgressBar, ProgressRing, ScreenLoader, SectionHeader, StatCard } from '@/components/ui';
 import { BellIcon, ChevronRightIcon, CrownIcon, FeedIcon, MedalIcon, RouteIcon, TrophyIcon } from '@/components/icons';
 import { PatchNotesButton } from '@/components/PatchNotes';
+import { TitleBadge } from '@/components/TitleBadge';
 import { getSupabase, readableError } from '@/lib/supabase';
 import {
   QUEST_TYPE_ICON,
@@ -39,6 +40,8 @@ interface DashData {
   ranking: RankingRow[];
   posts: ActivityPost[];
   achievementCount: number;
+  stampTotal: number;
+  myStampCount: number;
 }
 
 function Dashboard() {
@@ -82,6 +85,15 @@ function Dashboard() {
       ]);
 
       const season = (seasonRes.data as Season | null) ?? null;
+
+      // 스탬프 도감 완성률 (v1.2.0 · 10번) — 현재 시즌 스탬프 전체 / 내가 모은 수
+      let stampTotalQuery = supabase.from('stamps').select('id', { count: 'exact', head: true });
+      if (season?.id) stampTotalQuery = stampTotalQuery.eq('season_id', season.id);
+      const [stampTotalRes, myStampRes] = await Promise.all([
+        stampTotalQuery,
+        supabase.from('user_stamps').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+      ]);
+
       const rankRes = await supabase.rpc('get_ranking_v2', { p_season_id: season?.id ?? null });
 
       let rankingRows = (rankRes.data ?? []) as RankingRow[];
@@ -115,6 +127,8 @@ function Dashboard() {
         ranking: rankingRows,
         posts: (postsRes.data ?? []) as unknown as ActivityPost[],
         achievementCount: achievementRes.count ?? 0,
+        stampTotal: stampTotalRes.count ?? 0,
+        myStampCount: myStampRes.count ?? 0,
       });
       setError(null);
     } catch (err) {
@@ -272,8 +286,10 @@ function Dashboard() {
         <div className="relative mt-4 flex items-center gap-3 rounded-2xl border border-white/[0.06] bg-charcoal-950/50 p-3">
           <Avatar nickname={profile?.nickname} src={profile?.avatar_url} size={42} ring />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold text-white">
-              {profile?.nickname} <span className="text-[11px] font-medium text-steel">@{profile?.username}</span>
+            <p className="flex items-center gap-1.5 truncate text-sm font-bold text-white">
+              <span className="truncate">{profile?.nickname}</span>
+              <TitleBadge title={profile?.equipped_title} tone="gold" />
+              <span className="shrink-0 text-[11px] font-medium text-steel">@{profile?.username}</span>
             </p>
             <p className="mt-0.5 truncate text-[11.5px] text-steel">
               🏍️ {profile?.bike_model || '기종 미등록'} · 퀘스트 {derived.done}/{derived.activeQuests.length} 완료
@@ -340,6 +356,29 @@ function Dashboard() {
           </p>
         </Link>
       </section>
+
+      {/* 스탬프 도감 완성률 (v1.2.0 · 10번) */}
+      <Link
+        href="/stamps"
+        className="block rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-transparent to-charcoal-900 p-4 shadow-card transition active:scale-[0.99]"
+      >
+        <div className="flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[12.5px] font-extrabold text-white">🎫 스탬프 도감 완성률</p>
+            <p className="mt-0.5 text-[11px] text-steel">
+              {data?.season ? `${data.season.title} · ` : ''}
+              {formatNumber(data?.myStampCount ?? 0)} / {formatNumber(data?.stampTotal ?? 0)}개
+            </p>
+          </div>
+          <span className="shrink-0 text-xl font-extrabold text-emerald-300">
+            {percent(data?.myStampCount ?? 0, data?.stampTotal ?? 0)}%
+          </span>
+        </div>
+        <ProgressBar value={percent(data?.myStampCount ?? 0, data?.stampTotal ?? 0)} className="mt-2.5" />
+        <p className="mt-1.5 text-right text-[10px] font-semibold text-emerald-200/70">
+          도감 열기 →
+        </p>
+      </Link>
 
       <Link
         href={derived.nextPhotoQuest ? `/quests/${derived.nextPhotoQuest.id}` : '/quests'}
@@ -513,9 +552,10 @@ function Dashboard() {
                 </span>
                 <Avatar nickname={row.nickname} src={row.avatar_url} size={32} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[12.5px] font-bold text-white">
-                    {row.nickname}
-                    {row.user_id === profile?.id ? <span className="ml-1.5 text-[10px] text-ember-400">나</span> : null}
+                  <p className="flex items-center gap-1.5 truncate text-[12.5px] font-bold text-white">
+                    <span className="truncate">{row.nickname}</span>
+                    <TitleBadge title={row.equipped_title} />
+                    {row.user_id === profile?.id ? <span className="shrink-0 text-[10px] text-ember-400">나</span> : null}
                   </p>
                   <p className="truncate text-[10.5px] text-steel">{row.bike_model ?? '라이더'}</p>
                 </div>

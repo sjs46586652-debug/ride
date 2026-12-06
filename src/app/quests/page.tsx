@@ -6,7 +6,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/components/ui';
 import { QuestCard } from '@/components/QuestCard';
 import { getSupabase, readableError } from '@/lib/supabase';
-import type { Quest, QuestType, Season, Submission } from '@/lib/types';
+import { QUEST_THEMES, type Quest, type QuestType, type Season, type Submission } from '@/lib/types';
 import { questPlace } from '@/lib/place';
 import { percent } from '@/lib/utils';
 
@@ -55,6 +55,9 @@ function QuestList() {
   const [error, setError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [regionFilter, setRegionFilter] = useState<string>('all');
+  const [themeFilter, setThemeFilter] = useState<string>('all');
+  const [subRegionFilter, setSubRegionFilter] = useState<string>('all');
   const [sortKey, setSortKey] = useState<SortKey>('default');
   const [query, setQuery] = useState('');
 
@@ -159,10 +162,44 @@ function QuestList() {
     [statusFilter, statusOf]
   );
 
+  /** 지역 · 테마 칩 (실제 등록된 값만 노출) */
+  const regions = useMemo(() => {
+    const counter = new Map<string, number>();
+    for (const quest of quests) {
+      if (!quest.region) continue;
+      counter.set(quest.region, (counter.get(quest.region) ?? 0) + 1);
+    }
+    return [...counter.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
+  }, [quests]);
+
+  const subRegions = useMemo(() => {
+    if (regionFilter === 'all') return [] as Array<[string, number]>;
+    const counter = new Map<string, number>();
+    for (const quest of quests) {
+      if (quest.region !== regionFilter || !quest.sub_region) continue;
+      counter.set(quest.sub_region, (counter.get(quest.sub_region) ?? 0) + 1);
+    }
+    return [...counter.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ko'));
+  }, [quests, regionFilter]);
+
+  const themes = useMemo(() => {
+    const counter = new Map<string, number>();
+    for (const quest of quests) {
+      if (!quest.theme) continue;
+      counter.set(quest.theme, (counter.get(quest.theme) ?? 0) + 1);
+    }
+    return QUEST_THEMES.filter((theme) => counter.has(theme)).map((theme) => [theme, counter.get(theme) ?? 0] as const);
+  }, [quests]);
+
   const filtered = useMemo(() => {
     const list = quests.filter(
       (quest) =>
-        (typeFilter === 'all' || quest.type === typeFilter) && matchesSearch(quest) && matchesStatus(quest)
+        (typeFilter === 'all' || quest.type === typeFilter) &&
+        (regionFilter === 'all' || quest.region === regionFilter) &&
+        (subRegionFilter === 'all' || quest.sub_region === subRegionFilter) &&
+        (themeFilter === 'all' || quest.theme === themeFilter) &&
+        matchesSearch(quest) &&
+        matchesStatus(quest)
     );
     if (sortKey === 'points') {
       return [...list].sort((a, b) => b.points - a.points || a.sort_order - b.sort_order);
@@ -175,7 +212,7 @@ function QuestList() {
       });
     }
     return list;
-  }, [quests, typeFilter, matchesSearch, matchesStatus, sortKey]);
+  }, [quests, typeFilter, regionFilter, subRegionFilter, themeFilter, matchesSearch, matchesStatus, sortKey]);
 
   /** 필터와 무관한 내 시즌 진행률 */
   const seasonProgress = useMemo(() => {
@@ -191,11 +228,20 @@ function QuestList() {
     return { active, upcoming, ended };
   }, [filtered]);
 
-  const isFiltering = Boolean(normalizedQuery) || statusFilter !== 'all' || typeFilter !== 'all';
+  const isFiltering =
+    Boolean(normalizedQuery) ||
+    statusFilter !== 'all' ||
+    typeFilter !== 'all' ||
+    regionFilter !== 'all' ||
+    themeFilter !== 'all' ||
+    subRegionFilter !== 'all';
   const resetFilters = () => {
     setQuery('');
     setStatusFilter('all');
     setTypeFilter('all');
+    setRegionFilter('all');
+    setThemeFilter('all');
+    setSubRegionFilter('all');
     setSortKey('default');
   };
 
@@ -315,6 +361,105 @@ function QuestList() {
           );
         })}
       </div>
+
+      {/* 지역 · 테마 필터 (v1.2.0) */}
+      {regions.length > 0 ? (
+        <div className="space-y-1.5">
+          <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+            <button
+              type="button"
+              onClick={() => {
+                setRegionFilter('all');
+                setSubRegionFilter('all');
+              }}
+              className={`shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-bold transition ${
+                regionFilter === 'all'
+                  ? 'border-ember-500/40 bg-ember-500/15 text-ember-300'
+                  : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+              }`}
+            >
+              전체 지역
+            </button>
+            {regions.map(([region, count]) => (
+              <button
+                key={region}
+                type="button"
+                onClick={() => {
+                  setRegionFilter(regionFilter === region ? 'all' : region);
+                  setSubRegionFilter('all');
+                }}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-bold transition ${
+                  regionFilter === region
+                    ? 'border-ember-500/40 bg-ember-500/15 text-ember-300'
+                    : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+                }`}
+              >
+                {region} <span className="text-[9.5px] font-semibold opacity-70">{count}</span>
+              </button>
+            ))}
+          </div>
+
+          {subRegions.length > 0 ? (
+            <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+              <button
+                type="button"
+                onClick={() => setSubRegionFilter('all')}
+                className={`shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition ${
+                  subRegionFilter === 'all'
+                    ? 'border-white/25 bg-white/[0.08] text-white'
+                    : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+                }`}
+              >
+                {regionFilter} 전체
+              </button>
+              {subRegions.map(([name, count]) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => setSubRegionFilter(subRegionFilter === name ? 'all' : name)}
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition ${
+                    subRegionFilter === name
+                      ? 'border-white/25 bg-white/[0.08] text-white'
+                      : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+                  }`}
+                >
+                  {name} <span className="text-[9px] font-semibold opacity-70">{count}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {themes.length > 0 ? (
+            <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+              <button
+                type="button"
+                onClick={() => setThemeFilter('all')}
+                className={`shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition ${
+                  themeFilter === 'all'
+                    ? 'border-emerald-400/40 bg-emerald-400/12 text-emerald-200'
+                    : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+                }`}
+              >
+                전체 테마
+              </button>
+              {themes.map(([theme, count]) => (
+                <button
+                  key={theme}
+                  type="button"
+                  onClick={() => setThemeFilter(themeFilter === theme ? 'all' : theme)}
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition ${
+                    themeFilter === theme
+                      ? 'border-emerald-400/40 bg-emerald-400/12 text-emerald-200'
+                      : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+                  }`}
+                >
+                  {theme} <span className="text-[9px] font-semibold opacity-70">{count}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* 유형 필터 + 정렬 */}
       <div className="space-y-2">

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { ImageCropModal } from '@/components/ImageCropModal';
+import { TitleBadge } from '@/components/TitleBadge';
 import { ImageViewer } from '@/components/ImageViewer';
 import {
   Alert,
@@ -32,6 +33,7 @@ import {
 } from '@/lib/supabase';
 import { compressImage, formatBytes } from '@/lib/compressImage';
 import {
+  DEFAULT_TITLES,
   ROLE_LABEL,
   SUBMISSION_STATUS_LABEL,
   type AppNotification,
@@ -51,6 +53,8 @@ export default function MyPage() {
 }
 
 const NOTIFICATION_ICON: Record<string, string> = {
+  mention: '📣',
+  rival_chase: '🏍️',
   post_like: '❤️',
   post_comment: '💬',
   achievement: '🏅',
@@ -77,6 +81,9 @@ function MyPageInner() {
   const [notice, setNotice] = useState<string | null>(null);
   const [submissionFilter, setSubmissionFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [viewer, setViewer] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
+  const [availableTitles, setAvailableTitles] = useState<Array<{ title: string; source: string; icon: string }>>([]);
+  const [equippedTitle, setEquippedTitle] = useState<string | null>(null);
+  const [titleBusy, setTitleBusy] = useState<string | null>(null);
 
   const [nickname, setNickname] = useState('');
   const [bikeModel, setBikeModel] = useState('');
@@ -115,6 +122,16 @@ function MyPageInner() {
 
       setSubmissions((subsRes.data ?? []) as Submission[]);
       setPointLogs((logsRes.data ?? []) as PointLog[]);
+
+      // 칭호 (v1.2.0 · 9번)
+      try {
+        const { data: titleData, error: titleError } = await supabase.rpc('get_available_titles');
+        if (!titleError && Array.isArray(titleData)) {
+          setAvailableTitles(titleData as Array<{ title: string; source: string; icon: string }>);
+        }
+      } catch {
+        /* 칭호 RPC 가 없으면 조용히 생략 */
+      }
       setNotifications((notifRes.data ?? []) as AppNotification[]);
       setStampCount(stampsRes.count ?? 0);
 
@@ -141,7 +158,8 @@ function MyPageInner() {
     setNickname(profile?.nickname ?? '');
     setBikeModel(profile?.bike_model ?? '');
     setIsPublic(profile?.is_profile_public ?? true);
-  }, [profile?.nickname, profile?.bike_model, profile?.is_profile_public]);
+    setEquippedTitle(profile?.equipped_title ?? null);
+  }, [profile?.nickname, profile?.bike_model, profile?.is_profile_public, profile?.equipped_title]);
 
   const unreadCount = useMemo(() => notifications.filter((n) => !n.read_at).length, [notifications]);
 
@@ -281,6 +299,29 @@ function MyPageInner() {
     }
   };
 
+  const equipTitle = async (title: string | null) => {
+    setTitleBusy(title ?? 'none');
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = getSupabase();
+      const { data, error: rpcError } = await supabase.rpc('set_equipped_title', { p_title: title ?? '' });
+      if (rpcError) throw rpcError;
+      const result = data as { equipped_title?: string | null } | null;
+      setEquippedTitle(result?.equipped_title ?? null);
+      await refreshProfile();
+      setNotice(
+        result?.equipped_title
+          ? `칭호 [${result.equipped_title}] 를 장착했습니다.`
+          : '칭호를 해제했습니다.'
+      );
+    } catch (err) {
+      setError(readableError(err));
+    } finally {
+      setTitleBusy(null);
+    }
+  };
+
   const signOutWithConfirm = async () => {
     if (!window.confirm('로그아웃할까요?')) return;
     await signOut();
@@ -347,8 +388,9 @@ function MyPageInner() {
             <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarPick} />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <p className="truncate text-base font-extrabold text-white">{profile?.nickname}</p>
+              <TitleBadge title={equippedTitle} tone="gold" />
               <Badge tone={profile?.role === 'member' ? 'gray' : 'ember'}>{ROLE_LABEL[profile?.role ?? 'member']}</Badge>
             </div>
             <p className="mt-0.5 truncate text-[11.5px] text-steel">@{profile?.username}</p>
@@ -561,10 +603,10 @@ function MyPageInner() {
                       ) : null}
                       {submission.status === 'rejected' && quest ? (
                         <Link
-                          href={`/quests/${submission.quest_id}`}
-                          className="mt-1.5 inline-flex items-center gap-1 text-[10.5px] font-bold text-ember-300 hover:text-ember-200"
+                          href={`/quests/${submission.quest_id}?resubmit=1`}
+                          className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-rose-500/15 px-2 py-1 text-[10.5px] font-extrabold text-rose-200 hover:bg-rose-500/25"
                         >
-                          다시 제출하기 →
+                          📸 사진 바꿔 바로 재제출 →
                         </Link>
                       ) : null}
                     </div>

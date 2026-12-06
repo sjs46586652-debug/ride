@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, EmptyState, Modal, SectionHeader } from '@/components/ui';
 import { CheckIcon, DownloadIcon, RefreshIcon, XIcon } from '@/components/icons';
 import { createProofUrl, getSupabase, readableError } from '@/lib/supabase';
+import { useAuth } from '@/components/AuthProvider';
 import { SUBMISSION_STATUS_LABEL, type Profile, type Quest, type Submission, type SubmissionStatus } from '@/lib/types';
 import { downloadCsv, formatDateTime, formatPoints, todayStamp } from '@/lib/utils';
 
@@ -28,6 +29,8 @@ function hintForRpcError(message: string): string {
 }
 
 export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
+  const { profile } = useAuth();
+  const isAdmin = profile?.role === 'admin' || profile?.role === 'super_admin';
   const [status, setStatus] = useState<SubmissionStatus>('pending');
   const [items, setItems] = useState<Submission[]>([]);
   const [images, setImages] = useState<Record<string, string>>({});
@@ -423,7 +426,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
                         </>
                       ) : null}
 
-                      {item.status === 'approved' ? (
+                      {item.status === 'approved' && isAdmin ? (
                         <button
                           type="button"
                           className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[10.5px] font-semibold text-white/80 hover:bg-white/[0.07] disabled:opacity-50"
@@ -483,7 +486,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
                   </button>
                 </>
               ) : null}
-              {detail.status === 'approved' ? (
+              {detail.status === 'approved' && isAdmin ? (
                 <button
                   type="button"
                   className="btn-danger w-full"

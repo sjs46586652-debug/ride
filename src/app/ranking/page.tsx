@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { Avatar, Badge, EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/components/ui';
+import { TitleBadge } from '@/components/TitleBadge';
 import { ChevronRightIcon, CrownIcon, FeedIcon, MedalIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
 import type { RankingRow, Season } from '@/lib/types';
@@ -73,6 +74,7 @@ function Ranking() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [bikeFilter, setBikeFilter] = useState<string>('all');
+  const [rivalBusyId, setRivalBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!profile) return;
@@ -146,6 +148,22 @@ function Ranking() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const toggleRival = async (row: RankingRow) => {
+    if (!profile || row.user_id === profile.id || rivalBusyId) return;
+    setRivalBusyId(row.user_id);
+    try {
+      const { data, error: rpcError } = await getSupabase().rpc('toggle_rival', { p_rival_id: row.user_id });
+      if (rpcError) throw rpcError;
+      const result = data as { is_rival?: boolean } | null;
+      const next = Boolean(result?.is_rival);
+      setRows((prev) => prev.map((item) => (item.user_id === row.user_id ? { ...item, is_rival: next } : item)));
+    } catch (err) {
+      setError(readableError(err));
+    } finally {
+      setRivalBusyId(null);
+    }
+  };
 
   const rankCounts = useMemo(() => {
     const map = new Map<number, number>();
@@ -375,6 +393,39 @@ function Ranking() {
             </section>
           ) : null}
 
+          {/* 내 라이벌 (v1.2.0 · 7번) */}
+          {rows.some((row) => row.is_rival) ? (
+            <section className="card-pad">
+              <div className="flex items-center justify-between">
+                <p className="text-[12.5px] font-bold text-white">🏁 내 라이벌</p>
+                <span className="text-[10px] text-steel">라이벌 점수가 바뀌면 알림으로 알려드려요</span>
+              </div>
+              <div className="mt-2 space-y-1.5">
+                {rows
+                  .filter((row) => row.is_rival)
+                  .map((row) => {
+                    const gap = Number(row.points) - Number(myRow?.points ?? 0);
+                    return (
+                      <Link
+                        key={row.user_id}
+                        href={`/members/${row.user_id}`}
+                        className="flex items-center gap-2 rounded-xl border border-white/[0.06] bg-charcoal-950/40 px-2.5 py-2"
+                      >
+                        <Avatar nickname={row.nickname} src={row.avatar_url} size={26} zoomable={false} />
+                        <span className="min-w-0 flex-1 truncate text-[12px] font-bold text-white">
+                          {row.nickname}
+                          <TitleBadge title={row.equipped_title} className="ml-1" />
+                        </span>
+                        <span className={`shrink-0 text-[11px] font-extrabold ${gap > 0 ? 'text-rose-300' : 'text-emerald-300'}`}>
+                          {gap > 0 ? `${formatNumber(gap)}P 뒤짐` : gap < 0 ? `${formatNumber(-gap)}P 앞섬` : '동점'}
+                        </span>
+                      </Link>
+                    );
+                  })}
+              </div>
+            </section>
+          ) : null}
+
           {/* 검색 · 기종 필터 */}
           <div className="space-y-2">
             <div className="relative">
@@ -455,7 +506,10 @@ function Ranking() {
                     >
                       <span className="text-[18px]">{place === 1 ? '👑' : place === 2 ? '🥈' : '🥉'}</span>
                       <Avatar nickname={row.nickname} src={row.avatar_url} size={isFirst ? 54 : 42} ring={isFirst} zoomable={false} />
-                      <p className="mt-1.5 w-full truncate text-[12px] font-extrabold text-white">{row.nickname}</p>
+                      <p className="mt-1.5 flex w-full items-center justify-center gap-1 truncate text-[12px] font-extrabold text-white">
+                        <span className="truncate">{row.nickname}</span>
+                      </p>
+                      <TitleBadge title={row.equipped_title} className="mt-0.5" />
                       <p className="w-full truncate text-[9.5px] text-steel">{row.bike_model ?? '라이더'}</p>
                       <p className={`mt-1 text-[13px] font-extrabold ${isFirst ? 'text-ember-300' : 'text-white/90'}`}>
                         {formatPoints(row.points)}
@@ -493,8 +547,13 @@ function Ranking() {
                     <Avatar nickname={row.nickname} src={row.avatar_url} size={34} zoomable={false} />
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-1.5 truncate text-[12.5px] font-bold text-white">
-                        {row.nickname}
+                        <span className="truncate">{row.nickname}</span>
+                        <TitleBadge title={row.equipped_title} />
                         {isMe ? <Badge tone="ember">나</Badge> : null}
+                        {row.is_rival ? <Badge tone="purple">라이벌</Badge> : null}
+                        {!isMe && (row.gap_to_above ?? 99) <= 10 && Number(row.rank_no) > 1 ? (
+                          <Badge tone="red">추격</Badge>
+                        ) : null}
                       </p>
                       <p className="truncate text-[10.5px] text-steel">
                         {row.bike_model ?? '라이더'} · 스탬프 {row.stamp_count}개 · 이번 달 +{formatNumber(row.monthly_points)}P
@@ -503,6 +562,25 @@ function Ranking() {
                     <div className="flex shrink-0 flex-col items-end gap-0.5">
                       <span className="text-right text-[12.5px] font-extrabold text-white/90">{formatPoints(row.points)}</span>
                       <RankDelta row={row} />
+                      {!isMe ? (
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            void toggleRival(row);
+                          }}
+                          disabled={rivalBusyId === row.user_id}
+                          className={`mt-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-extrabold transition ${
+                            row.is_rival
+                              ? 'border-fuchsia-400/40 bg-fuchsia-400/15 text-fuchsia-200'
+                              : 'border-white/10 bg-white/[0.03] text-steel hover:text-white'
+                          }`}
+                          aria-label={row.is_rival ? '라이벌 해제' : '라이벌 지정'}
+                        >
+                          {row.is_rival ? '라이벌 ✓' : '라이벌'}
+                        </button>
+                      ) : null}
                     </div>
                   </Link>
                 );

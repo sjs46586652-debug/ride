@@ -13,7 +13,7 @@ import type { Quest } from './types';
  * 적혀 있지 않으면 스탬프 이름 → 퀘스트 이름 순서로 추정하고,
  * 그것마저 애매하면 null 을 돌려 지도 버튼을 퀘스트 이름 검색으로 대신합니다.
  */
-export type PlaceSource = 'description' | 'stamp' | 'title';
+export type PlaceSource = 'location_name' | 'description' | 'stamp' | 'title';
 
 export interface QuestPlace {
   name: string;
@@ -21,6 +21,7 @@ export interface QuestPlace {
 }
 
 export const PLACE_SOURCE_LABEL: Record<PlaceSource, string> = {
+  location_name: '퀘스트에 등록된 장소',
   description: '퀘스트 안내에 적힌 장소',
   stamp: '스탬프 기준 장소',
   title: '퀘스트 이름 기준',
@@ -95,8 +96,14 @@ function fromTitle(title: string): string | null {
 }
 
 export function questPlace(
-  quest: Pick<Quest, 'title' | 'description'> & { stamp?: { name?: string | null } | null }
+  quest: Pick<Quest, 'title' | 'description'> & {
+    location_name?: string | null;
+    stamp?: { name?: string | null } | null;
+  }
 ): QuestPlace | null {
+  const pinned = (quest.location_name ?? '').trim();
+  if (pinned.length >= 2) return { name: pinned.slice(0, 80), source: 'location_name' };
+
   const fromDesc = fromDescription(quest.description);
   if (fromDesc) return { name: fromDesc, source: 'description' };
 
@@ -113,7 +120,10 @@ export function questPlace(
 
 /** 지도 검색에 쓸 문구 (장소가 없으면 퀘스트 이름) */
 export function questSearchQuery(
-  quest: Pick<Quest, 'title' | 'description'> & { stamp?: { name?: string | null } | null }
+  quest: Pick<Quest, 'title' | 'description'> & {
+    location_name?: string | null;
+    stamp?: { name?: string | null } | null;
+  }
 ): string {
   return questPlace(quest)?.name ?? tidy(quest.title);
 }

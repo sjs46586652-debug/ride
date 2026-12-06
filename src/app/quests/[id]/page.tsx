@@ -8,6 +8,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { ImageCropModal } from '@/components/ImageCropModal';
 import { ImageViewer } from '@/components/ImageViewer';
 import { QuestMapLinks } from '@/components/QuestMapLinks';
+import { TitleBadge } from '@/components/TitleBadge';
 import { Alert, Badge, EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/components/ui';
 import { CameraIcon, CheckIcon, ChevronLeftIcon, LockIcon, UploadIcon, XIcon } from '@/components/icons';
 import { createProofUrl, getSupabase, PROOF_BUCKET, readableError } from '@/lib/supabase';
@@ -19,6 +20,20 @@ import {
   type Quest,
   type Submission,
 } from '@/lib/types';
+
+interface GalleryItem {
+  submission_id: string;
+  user_id: string;
+  nickname: string;
+  avatar_url: string | null;
+  equipped_title: string | null;
+  image_path: string;
+  memo: string | null;
+  submitted_at: string;
+  like_count: number;
+  liked_by_me: boolean;
+  is_mine: boolean;
+}
 import { copyText, ddayLabel, formatDate, formatDateTime, formatPoints, percent } from '@/lib/utils';
 
 export default function QuestDetailPage() {
@@ -53,6 +68,10 @@ function QuestDetail() {
   const [compressing, setCompressing] = useState(false);
   const [autoCounts, setAutoCounts] = useState<{ done: number; total: number }>({ done: 0, total: 0 });
   const [viewer, setViewer] = useState<{ src: string; title: string; subtitle?: string } | null>(null);
+  const [gallery, setGallery] = useState<GalleryItem[]>([]);
+  const [galleryUrls, setGalleryUrls] = useState<Record<string, string>>({});
+  const [galleryLoading, setGalleryLoading] = useState(false);
+  const [likingId, setLikingId] = useState<string | null>(null);
 
   const galleryRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -84,6 +103,29 @@ function QuestDetail() {
       );
       setImageUrls(Object.fromEntries(urlPairs.filter(([, url]) => Boolean(url)) as Array<[string, string]>));
 
+      // 인증샷 갤러리 (승인된 다른 라이더들의 사진 · 좋아요)
+      setGalleryLoading(true);
+      try {
+        const { data: galleryData, error: galleryError } = await supabase.rpc('get_quest_gallery', {
+          p_quest_id: questId,
+          p_limit: 30,
+        });
+        if (!galleryError && Array.isArray(galleryData)) {
+          const rows = galleryData as GalleryItem[];
+          setGallery(rows);
+          const pairs = await Promise.all(
+            rows.map(async (item) => [item.submission_id, await createProofUrl(item.image_path)] as const)
+          );
+          setGalleryUrls(Object.fromEntries(pairs.filter(([, url]) => Boolean(url)) as Array<[string, string]>));
+        } else {
+          setGallery([]);
+        }
+      } catch {
+        setGallery([]);
+      } finally {
+        setGalleryLoading(false);
+      }
+
       if (loadedQuest && (loadedQuest.type === 'completion' || loadedQuest.type === 'cumulative')) {
         const seasonId = loadedQuest.season_id;
         if (loadedQuest.type === 'completion') {
@@ -113,6 +155,41 @@ function QuestDetail() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 반려 알림·내 제출 내역의 "사진 바꿔 재제출" 링크(?resubmit=1)로 들어오면 제출 폼으로 바로 이동
+  useEffect(() => {
+    if (loading || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('resubmit') !== '1') return;
+    setNotice('반려된 인증입니다. 아래에서 새 사진을 골라 바로 다시 제출해 주세요.');
+    const timer = window.setTimeout(() => {
+      document.getElementById('submit-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+
+  const toggleGalleryLike = async (item: GalleryItem) => {
+    if (likingId || item.is_mine) return;
+    setLikingId(item.submission_id);
+    try {
+      const { data, error: likeError } = await getSupabase().rpc('toggle_submission_like', {
+        p_submission_id: item.submission_id,
+      });
+      if (likeError) throw likeError;
+      const result = data as { liked?: boolean; like_count?: number } | null;
+      setGallery((prev) =>
+        prev.map((row) =>
+          row.submission_id === item.submission_id
+            ? { ...row, liked_by_me: Boolean(result?.liked), like_count: Number(result?.like_count ?? row.like_count) }
+            : row
+        )
+      );
+    } catch (err) {
+      setError(readableError(err));
+    } finally {
+      setLikingId(null);
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -564,6 +641,92 @@ function QuestDetail() {
           </section>
         )
       ) : null}
+
+      {/* 인증샷 갤러리 (v1.2.0 · 1번) */}
+      <section>
+        <SectionHeader
+          title="라이더 인증샷"
+          subtitle={
+            galleryLoading
+              ? '불러오는 중…'
+              : gallery.length > 0
+                ? `이 퀘스트를 완료한 라이더 ${gallery.length}명 · 마음에 들면 좋아요`
+                : '아직 공개된 인증샷이 없습니다'
+          }
+        />
+        {galleryLoading ? (
+          <div className="grid grid-cols-3 gap-2">
+            {[0, 1, 2].map((key) => (
+              <div key={key} className="skeleton aspect-square w-full rounded-xl" />
+            ))}
+          </div>
+        ) : gallery.length === 0 ? (
+          <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-5 text-center text-[11.5px] leading-relaxed text-steel">
+            첫 인증의 주인공이 되어 보세요. 승인된 인증샷은 이곳에 공개됩니다.
+            <br />
+            (프로필을 비공개로 둔 회원의 인증샷은 갤러리에 표시되지 않습니다)
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            {gallery.map((item) => (
+              <div
+                key={item.submission_id}
+                className="group relative overflow-hidden rounded-xl border border-white/[0.07] bg-charcoal-950"
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    galleryUrls[item.submission_id]
+                      ? setViewer({
+                          src: galleryUrls[item.submission_id],
+                          title: `${item.nickname} 님의 인증샷`,
+                          subtitle: `${formatDateTime(item.submitted_at)}${item.memo ? ` · ${item.memo}` : ''}`,
+                        })
+                      : undefined
+                  }
+                  className="block aspect-square w-full"
+                  aria-label={`${item.nickname} 님의 인증샷 크게 보기`}
+                >
+                  {galleryUrls[item.submission_id] ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={galleryUrls[item.submission_id]}
+                      alt={`${item.nickname} 님의 인증샷`}
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span className="flex h-full w-full items-center justify-center text-[10px] text-steel">
+                      사진 불러오는 중
+                    </span>
+                  )}
+                </button>
+
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent px-2 pb-1.5 pt-4">
+                  <div className="flex items-center gap-1">
+                    <span className="truncate text-[10px] font-bold text-white">{item.nickname}</span>
+                    {item.is_mine ? <span className="text-[9px] font-bold text-ember-300">나</span> : null}
+                  </div>
+                  <div className="mt-0.5 flex items-center justify-between">
+                    <TitleBadge title={item.equipped_title} className="!text-[8.5px]" />
+                    <button
+                      type="button"
+                      disabled={item.is_mine || likingId === item.submission_id}
+                      onClick={() => void toggleGalleryLike(item)}
+                      aria-pressed={item.liked_by_me}
+                      className={`ml-auto flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-extrabold transition ${
+                        item.liked_by_me ? 'bg-rose-500/25 text-rose-200' : 'bg-black/50 text-white/80'
+                      } ${item.is_mine ? 'opacity-40' : ''}`}
+                    >
+                      {item.liked_by_me ? '❤️' : '🤍'} {item.like_count}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* 제출 이력 */}
       {submissions.length > 1 ? (

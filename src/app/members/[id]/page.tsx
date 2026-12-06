@@ -17,6 +17,7 @@ import {
   type CompletedMission,
 } from '@/lib/types';
 import { formatDate, formatDateTime, formatNumber, formatPoints, isAdmin } from '@/lib/utils';
+import { TitleBadge } from '@/components/TitleBadge';
 
 export default function MemberProfilePage() {
   return (
@@ -116,6 +117,7 @@ function MemberProfile() {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="truncate text-lg font-extrabold text-white">{person.nickname}</p>
+              <TitleBadge title={person.equipped_title} tone="gold" />
               {person.role ? (
                 <Badge tone={person.role === 'member' ? 'gray' : 'ember'}>{ROLE_LABEL[person.role]}</Badge>
               ) : null}

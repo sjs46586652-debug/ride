@@ -11,7 +11,7 @@ create extension if not exists pgcrypto;
 -- 0. ENUM 타입
 -- ---------------------------------------------------------------------------
 do $$ begin
-  create type public.user_role as enum ('member', 'admin', 'super_admin');
+  create type public.user_role as enum ('member', 'staff', 'admin', 'super_admin');
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -38,7 +38,7 @@ do $$ begin
   create type public.notification_type as enum (
     'submission_approved', 'submission_rejected', 'submission_revoked',
     'member_approved', 'member_rejected', 'quest_completed',
-    'achievement', 'notice', 'system'
+    'achievement', 'notice', 'system', 'mention', 'rival_chase'
   );
 exception when duplicate_object then null; end $$;
 
@@ -56,6 +56,7 @@ create table if not exists public.profiles (
   role          public.user_role   not null default 'member',
   status        public.user_status not null default 'pending',
   points        integer not null default 0 check (points >= 0),
+  equipped_title text,
   reject_reason text,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
@@ -107,6 +108,10 @@ create table if not exists public.quests (
   target_count   integer check (target_count is null or target_count > 0),
   is_public      boolean not null default true,
   cover_url      text,
+  region         text,
+  sub_region     text,
+  theme          text,
+  location_name  text,
   sort_order     integer not null default 0,
   starts_at      timestamptz,
   ends_at        timestamptz,
@@ -126,6 +131,7 @@ create table if not exists public.submissions (
   memo          text,
   status        public.submission_status not null default 'pending',
   reject_reason text,
+  like_count    integer not null default 0,
   reviewed_by   uuid references public.profiles (id) on delete set null,
   reviewed_at   timestamptz,
   created_at    timestamptz not null default now(),

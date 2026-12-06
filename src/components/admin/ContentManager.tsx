@@ -6,7 +6,9 @@ import { Alert, Badge, EmptyState, SectionHeader } from '@/components/ui';
 import { PlusIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
 import {
+  QUEST_REGIONS,
   QUEST_STATUS_LABEL,
+  QUEST_THEMES,
   QUEST_TYPE_LABEL,
   type Notice,
   type Quest,
@@ -486,6 +488,10 @@ function QuestPanel({
   const [endsAt, setEndsAt] = useState('');
   const [sortOrder, setSortOrder] = useState('0');
   const [isPublic, setIsPublic] = useState(true);
+  const [region, setRegion] = useState('');
+  const [subRegion, setSubRegion] = useState('');
+  const [theme, setTheme] = useState('');
+  const [locationName, setLocationName] = useState('');
   const [editPoints, setEditPoints] = useState<Record<string, string>>({});
 
   const changePoints = async (quest: Quest) => {
@@ -536,16 +542,43 @@ function QuestPanel({
         ends_at: endsAt ? new Date(endsAt).toISOString() : null,
         sort_order: Number(sortOrder) || 0,
         is_public: isPublic,
+        region: region || null,
+        sub_region: subRegion.trim() || null,
+        theme: theme || null,
+        location_name: locationName.trim() || null,
         created_by: createdBy,
       });
       if (insertError) throw insertError;
       setTitle('');
       setDescription('');
       setTargetCount('');
+      setLocationName('');
       await finish('퀘스트를 만들었습니다.');
     } catch (err) {
       fail(err);
     }
+  };
+
+  const updateMeta = async (quest: Quest, patch: Partial<Pick<Quest, 'region' | 'sub_region' | 'theme' | 'location_name'>>) => {
+    start();
+    try {
+      const supabase = getSupabase();
+      const { error: updateError } = await supabase.from('quests').update(patch).eq('id', quest.id);
+      if (updateError) throw updateError;
+      await finish(`"${quest.title}" 지역·테마 정보를 저장했습니다.`);
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const editLocation = (quest: Quest) => {
+    if (typeof window === 'undefined') return;
+    const next = window.prompt(
+      '지도에 표시할 장소를 "시군 + 장소명" 형태로 입력해 주세요.\n예: 양산시 통도사',
+      quest.location_name ?? ''
+    );
+    if (next === null) return;
+    void updateMeta(quest, { location_name: next.trim() || null });
   };
 
   const changeStatus = async (quest: Quest, next: QuestStatus) => {
@@ -603,6 +636,44 @@ function QuestPanel({
             </select>
           </Field>
         </div>
+        <div className="grid grid-cols-3 gap-2">
+          <Field label="지역">
+            <select className="input" value={region} onChange={(e) => setRegion(e.target.value)}>
+              <option value="">선택 안 함</option>
+              {QUEST_REGIONS.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="시·군·구">
+            <input
+              className="input"
+              value={subRegion}
+              onChange={(e) => setSubRegion(e.target.value)}
+              placeholder="양산시 / 해운대구"
+            />
+          </Field>
+          <Field label="테마">
+            <select className="input" value={theme} onChange={(e) => setTheme(e.target.value)}>
+              <option value="">선택 안 함</option>
+              {QUEST_THEMES.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field label="장소 (지도 검색용)" hint="입력하면 퀘스트 상세의 카카오맵·네이버지도가 이 장소로 바로 열립니다">
+          <input
+            className="input"
+            value={locationName}
+            onChange={(e) => setLocationName(e.target.value)}
+            placeholder="양산시 통도사"
+          />
+        </Field>
         <div className="grid grid-cols-3 gap-2">
           <Field label="포인트">
             <input type="number" className="input" value={points} onChange={(e) => setPoints(e.target.value)} />
@@ -687,6 +758,52 @@ function QuestPanel({
                     {quest.ends_at ? ` · 마감 ${formatDateTime(quest.ends_at)}` : ''}
                     {quest.is_public ? '' : ' · 비공개'}
                   </p>
+                  <p className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-steel">
+                    <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5">
+                      {quest.region ?? '지역 미지정'}
+                      {quest.sub_region ? ` · ${quest.sub_region}` : ''}
+                    </span>
+                    <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5">
+                      {quest.theme ?? '테마 미지정'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => editLocation(quest)}
+                      className="rounded-full border border-ember-500/25 bg-ember-500/10 px-2 py-0.5 font-bold text-ember-300 hover:bg-ember-500/20"
+                    >
+                      📍 {quest.location_name ?? '장소 등록'}
+                    </button>
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <select
+                      className="rounded-lg border border-white/10 bg-charcoal-950 px-1.5 py-1 text-[10px] text-white/80 outline-none"
+                      value={quest.region ?? ''}
+                      onChange={(e) => void updateMeta(quest, { region: e.target.value || null })}
+                      disabled={busy}
+                      aria-label="지역 변경"
+                    >
+                      <option value="">지역 선택</option>
+                      {QUEST_REGIONS.map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      className="rounded-lg border border-white/10 bg-charcoal-950 px-1.5 py-1 text-[10px] text-white/80 outline-none"
+                      value={quest.theme ?? ''}
+                      onChange={(e) => void updateMeta(quest, { theme: e.target.value || null })}
+                      disabled={busy}
+                      aria-label="테마 변경"
+                    >
+                      <option value="">테마 선택</option>
+                      {QUEST_THEMES.map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
               <div className="mt-2 flex items-center gap-1.5">

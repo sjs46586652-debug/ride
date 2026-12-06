@@ -6,6 +6,7 @@ export type AdminTab =
   | 'achievements'
   | 'hall'
   | 'social'
+  | 'settle'
   | 'logs';
 
 export const ADMIN_ACTION_LABEL: Record<string, string> = {

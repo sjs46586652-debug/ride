@@ -11,6 +11,7 @@ import { ReportModal, type ReportTarget } from '@/components/feed/ReportModal';
 import { getSupabase, readableError, uploadFeedImage } from '@/lib/supabase';
 import { compressImage, formatBytes } from '@/lib/compressImage';
 import type { ActivityPost, PostComment } from '@/lib/types';
+import type { MentionCandidate } from '@/components/feed/PostCard';
 
 const PAGE_SIZE = 12;
 
@@ -37,6 +38,7 @@ function Feed() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [members, setMembers] = useState<MentionCandidate[]>([]);
 
   const [text, setText] = useState('');
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -51,7 +53,7 @@ function Feed() {
     const supabase = getSupabase();
     const { data } = await supabase
       .from('post_comments')
-      .select('*, profile:profiles(id, nickname, avatar_url)')
+      .select('*, profile:profiles(id, nickname, avatar_url, equipped_title)')
       .in('post_id', rows.map((row) => row.id))
       .order('created_at', { ascending: true });
     const map: Record<string, PostComment[]> = {};
@@ -69,7 +71,7 @@ function Feed() {
       const { data, error: listError } = await supabase
         .from('activity_posts')
         .select(
-          '*, profile:profiles!activity_posts_user_id_fkey(id, nickname, avatar_url, bike_model), likes:post_likes(user_id)'
+          '*, profile:profiles!activity_posts_user_id_fkey(id, nickname, avatar_url, bike_model, equipped_title), likes:post_likes(user_id)'
         )
         .order('created_at', { ascending: false })
         .limit(PAGE_SIZE);
@@ -78,6 +80,15 @@ function Feed() {
       const rows = (data ?? []) as FeedRow[];
       setPosts(rows);
       setComments(await attachComments(rows));
+
+      // @닉네임 자동완성용 회원 목록 (승인된 회원)
+      const { data: memberRows } = await supabase
+        .from('profiles')
+        .select('id, nickname, equipped_title')
+        .eq('status', 'approved')
+        .order('nickname', { ascending: true })
+        .limit(500);
+      setMembers((memberRows ?? []) as MentionCandidate[]);
       setHasMore(rows.length === PAGE_SIZE);
       setError(null);
     } catch (err) {
@@ -116,7 +127,7 @@ function Feed() {
       const { data, error: listError } = await supabase
         .from('activity_posts')
         .select(
-          '*, profile:profiles!activity_posts_user_id_fkey(id, nickname, avatar_url, bike_model), likes:post_likes(user_id)'
+          '*, profile:profiles!activity_posts_user_id_fkey(id, nickname, avatar_url, bike_model, equipped_title), likes:post_likes(user_id)'
         )
         .lt('created_at', cursor)
         .order('created_at', { ascending: false })
@@ -220,13 +231,13 @@ function Feed() {
     }
   };
 
-  const addComment = async (post: ActivityPost, content: string) => {
+  const addComment = async (post: ActivityPost, content: string, parentId?: string | null) => {
     if (!profile) return;
     try {
       const supabase = getSupabase();
       const { error: insertError } = await supabase
         .from('post_comments')
-        .insert({ post_id: post.id, user_id: profile.id, content });
+        .insert({ post_id: post.id, user_id: profile.id, content, parent_id: parentId ?? null });
       if (insertError) throw insertError;
       const next = await attachComments([post as FeedRow]);
       setComments((prev) => ({ ...prev, ...next }));
@@ -368,6 +379,7 @@ function Feed() {
                 post={{ ...post, comments: comments[post.id] ?? [] }}
                 meId={profile?.id ?? ''}
                 meRole={profile?.role ?? 'member'}
+                members={members}
                 busy={busyId === post.id}
                 onToggleLike={(target, liked) => void toggleLike(target, liked)}
                 onAddComment={addComment}

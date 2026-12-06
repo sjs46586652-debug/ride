@@ -1,6 +1,6 @@
 // RIDE QUEST 공용 타입 — supabase/schema.sql 과 1:1 대응
 
-export type UserRole = 'member' | 'admin' | 'super_admin';
+export type UserRole = 'member' | 'staff' | 'admin' | 'super_admin';
 export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 
 export type QuestType = 'visit' | 'special_photo' | 'completion' | 'cumulative' | 'event';
@@ -21,7 +21,9 @@ export type NotificationType =
   | 'system'
   | 'post_like'
   | 'post_comment'
-  | 'ranking_finalized';
+  | 'ranking_finalized'
+  | 'mention'
+  | 'rival_chase';
 
 export interface Profile {
   id: string;
@@ -34,6 +36,7 @@ export interface Profile {
   points: number;
   reject_reason: string | null;
   is_profile_public: boolean;
+  equipped_title?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -76,6 +79,10 @@ export interface Quest {
   target_count: number | null;
   is_public: boolean;
   cover_url: string | null;
+  region?: string | null;
+  sub_region?: string | null;
+  theme?: string | null;
+  location_name?: string | null;
   sort_order: number;
   starts_at: string | null;
   ends_at: string | null;
@@ -94,6 +101,7 @@ export interface Submission {
   memo: string | null;
   status: SubmissionStatus;
   reject_reason: string | null;
+  like_count?: number;
   reviewed_by: string | null;
   reviewed_at: string | null;
   created_at: string;
@@ -212,6 +220,9 @@ export interface RankingRow {
   rank_delta: number | null;
   is_new_entry: boolean;
   profile_public: boolean;
+  equipped_title?: string | null;
+  is_rival?: boolean;
+  gap_to_above?: number | null;
 }
 
 // ── 소셜 (활동 피드) ─────────────────────────────────────────
@@ -222,6 +233,7 @@ export interface FeedAuthor {
   nickname: string;
   avatar_url: string | null;
   bike_model?: string | null;
+  equipped_title?: string | null;
 }
 
 export interface PostComment {
@@ -229,6 +241,7 @@ export interface PostComment {
   post_id: string;
   user_id: string;
   content: string;
+  parent_id?: string | null;
   created_at: string;
   profile?: FeedAuthor | null;
   post?: { id: string; title: string } | null;
@@ -315,6 +328,7 @@ export interface MemberProfileResult {
     role?: UserRole;
     created_at?: string;
     points?: number;
+    equipped_title?: string | null;
   };
   stats?: {
     rank_no: number | null;
@@ -437,6 +451,7 @@ export const SUBMISSION_STATUS_LABEL: Record<SubmissionStatus, string> = {
 
 export const ROLE_LABEL: Record<UserRole, string> = {
   member: '회원',
+  staff: '스태프',
   admin: '관리자',
   super_admin: '최고 관리자',
 };
@@ -451,6 +466,26 @@ export const STATUS_LABEL: Record<UserStatus, string> = {
 export function isAdminRole(role?: UserRole | null): boolean {
   return role === 'admin' || role === 'super_admin';
 }
+
+export function isStaffRole(role?: UserRole | null): boolean {
+  return role === 'staff' || role === 'admin' || role === 'super_admin';
+}
+
+/** 지역·테마 필터 (v1.2.0) */
+export const QUEST_REGIONS = ['부산', '울산', '대구', '경남', '경북', '전국/기타'] as const;
+export const QUEST_THEMES = ['명소·전망', '맛집·먹거리', '카페', '체험·사찰', '라이딩'] as const;
+
+/** 기본 칭호 (DB default_titles() 와 동일) */
+export const DEFAULT_TITLES = [
+  '낭만라이더',
+  '유유자적',
+  '바람의 라이더',
+  '새벽의 질주자',
+  '길 위의 철학자',
+  '초보탈출',
+  '주말전사',
+  '묵묵한 라이더',
+];
 
 export function isSuperAdminRole(role?: UserRole | null): boolean {
   return role === 'super_admin';

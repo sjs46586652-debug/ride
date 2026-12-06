@@ -5,7 +5,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { Alert, Avatar, Badge, EmptyState, Modal, SectionHeader } from '@/components/ui';
 import { CheckIcon, DownloadIcon, XIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
-import { ROLE_LABEL, STATUS_LABEL, isSuperAdminRole, type Profile, type UserStatus } from '@/lib/types';
+import { ROLE_LABEL, STATUS_LABEL, isAdminRole, isSuperAdminRole, type Profile, type UserStatus } from '@/lib/types';
 import { downloadCsv, formatDate, formatPoints, todayStamp } from '@/lib/utils';
 
 type Filter = 'all' | UserStatus;
@@ -311,16 +311,18 @@ export function MemberManager({ onChanged }: { onChanged: () => void }) {
                       </button>
                     ) : null}
 
-                    {isSuperAdminRole(me?.role) ? (
+                    {isAdminRole(me?.role) && member.id !== me?.id ? (
                       <select
                         className="rounded-lg border border-white/10 bg-charcoal-950 px-2 py-1.5 text-[11px] font-semibold text-white/80 outline-none"
                         value={member.role}
                         onChange={(event) => changeRole(member, event.target.value)}
                         disabled={busy}
+                        aria-label={`${member.nickname} 권한`}
                       >
                         <option value="member">회원</option>
-                        <option value="admin">관리자</option>
-                        <option value="super_admin">최고 관리자</option>
+                        <option value="staff">스태프 (사진 검수)</option>
+                        {isSuperAdminRole(me?.role) ? <option value="admin">관리자</option> : null}
+                        {isSuperAdminRole(me?.role) ? <option value="super_admin">최고 관리자</option> : null}
                       </select>
                     ) : null}
 
@@ -439,7 +441,8 @@ export function MemberManager({ onChanged }: { onChanged: () => void }) {
       <SectionHeader title="회원 관리 안내" />
       <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5 text-[10.5px] leading-relaxed text-steel">
         · 가입 승인/거절은 RPC 로 처리되며 모든 작업이 관리자 로그에 기록됩니다.
-        <br />· 역할 변경(관리자 지정)은 최고 관리자만 가능합니다.
+        <br />· <span className="font-bold text-white/80">스태프</span>는 사진 검수함(승인·반려)만 사용할 수 있습니다.
+        <br />· 관리자 지정은 최고 관리자만, 스태프 지정은 관리자도 할 수 있습니다.
         <br />· 정지된 회원은 로그인은 되지만 퀘스트 참여가 제한됩니다.
       </div>
     </div>

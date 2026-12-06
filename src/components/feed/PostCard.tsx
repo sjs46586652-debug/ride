@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Avatar, Badge } from '@/components/ui';
+import { TitleBadge } from '@/components/TitleBadge';
 import { ChatIcon, FlagIcon, HeartIcon, XIcon } from '@/components/icons';
 import { cn, timeAgo } from '@/lib/utils';
 import type { ActivityPost, PostComment, UserRole } from '@/lib/types';
@@ -16,10 +17,35 @@ const TYPE_META: Record<ActivityPost['type'], { label: string; tone: 'ember' | '
   stamp: { label: '스탬프', tone: 'green' },
 };
 
+export interface MentionCandidate {
+  id: string;
+  nickname: string;
+  equipped_title?: string | null;
+}
+
+/** 댓글 내용에서 @닉네임 부분을 강조해서 보여줍니다. */
+function CommentContent({ content }: { content: string }) {
+  const parts = content.split(/(@[가-힣A-Za-z0-9_]{2,20})/g);
+  return (
+    <>
+      {parts.map((part, index) =>
+        /^@[가-힣A-Za-z0-9_]{2,20}$/.test(part) ? (
+          <span key={index} className="rounded bg-ember-500/15 px-0.5 font-bold text-ember-300">
+            {part}
+          </span>
+        ) : (
+          <span key={index}>{part}</span>
+        )
+      )}
+    </>
+  );
+}
+
 export function PostCard({
   post,
   meId,
   meRole,
+  members = [],
   busy,
   onToggleLike,
   onAddComment,
@@ -30,9 +56,10 @@ export function PostCard({
   post: ActivityPost;
   meId: string;
   meRole: UserRole;
+  members?: MentionCandidate[];
   busy?: boolean;
   onToggleLike: (post: ActivityPost, liked: boolean) => void;
-  onAddComment: (post: ActivityPost, content: string) => Promise<void> | void;
+  onAddComment: (post: ActivityPost, content: string, parentId?: string | null) => Promise<void> | void;
   onDeleteComment: (post: ActivityPost, comment: PostComment) => void;
   onDeletePost: (post: ActivityPost) => void;
   onReport: (target: ReportTarget) => void;
@@ -40,30 +67,129 @@ export function PostCard({
   const [expanded, setExpanded] = useState(false);
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
+  const [replyTo, setReplyTo] = useState<{ id: string; nickname: string } | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const comments = post.comments ?? [];
   const likes = post.likes ?? [];
   const liked = likes.some((like) => like.user_id === meId);
   const likeCount = post.like_count ?? likes.length;
-  const isAdmin = meRole === 'admin' || meRole === 'super_admin';
+  const isAdmin = meRole === 'admin' || meRole === 'super_admin' || meRole === 'staff';
   const mine = post.user_id === meId;
   const canDelete = mine ? !post.is_auto || isAdmin : isAdmin;
   const meta = TYPE_META[post.type] ?? TYPE_META.manual;
   const author = post.profile;
-  const shownComments = expanded ? comments : comments.slice(-2);
+
+  /** 대댓글은 부모 댓글 바로 아래에 들여쓰기해서 보여줍니다. */
+  const threads = useMemo(() => {
+    const roots = comments.filter((item) => !item.parent_id);
+    const children = new Map<string, PostComment[]>();
+    for (const item of comments) {
+      if (!item.parent_id) continue;
+      children.set(item.parent_id, [...(children.get(item.parent_id) ?? []), item]);
+    }
+    return roots.map((root) => ({ root, replies: children.get(root.id) ?? [] }));
+  }, [comments]);
+
+  const totalRows = threads.reduce((sum, thread) => sum + 1 + thread.replies.length, 0);
+  const shownThreads = expanded ? threads : threads.slice(-2);
+
+  /** 입력 중인 @단어로 회원을 찾아 자동완성 후보를 보여줍니다. */
+  const mentionQuery = (() => {
+    const match = comment.match(/(?:^|\s)@([가-힣A-Za-z0-9_]{0,20})$/);
+    return match ? match[1] : null;
+  })();
+  const mentionCandidates =
+    mentionQuery === null
+      ? []
+      : members
+          .filter(
+            (member) =>
+              member.nickname.toLowerCase().includes(mentionQuery.toLowerCase()) && member.nickname.length >= 2
+          )
+          .slice(0, 5);
+
+  const startReply = (item: PostComment) => {
+    const nickname = item.profile?.nickname ?? '라이더';
+    setReplyTo({ id: item.id, nickname });
+    setComment(`@${nickname} `);
+    setExpanded(true);
+    inputRef.current?.focus();
+  };
 
   const submitComment = async () => {
     const text = comment.trim();
     if (!text || sending) return;
     setSending(true);
     try {
-      await onAddComment(post, text);
+      await onAddComment(post, text, replyTo?.id ?? null);
       setComment('');
+      setReplyTo(null);
       setExpanded(true);
     } finally {
       setSending(false);
     }
   };
+
+  const applyMention = (member: MentionCandidate) => {
+    setComment((prev) => prev.replace(/@[가-힣A-Za-z0-9_]{0,20}$/, `@${member.nickname} `));
+    inputRef.current?.focus();
+  };
+
+  const renderComment = (item: PostComment, isReply: boolean) => (
+    <div key={item.id} className={cn('flex items-start gap-2', isReply && 'ml-7 mt-1.5')}>
+      {isReply ? <span className="mt-2 text-[10px] text-steel/70">↳</span> : null}
+      <Link href={`/members/${item.user_id}`} className="mt-0.5 shrink-0">
+        <Avatar nickname={item.profile?.nickname ?? '라이더'} src={item.profile?.avatar_url} size={isReply ? 20 : 24} zoomable={false} />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] leading-relaxed text-white/80">
+          <Link href={`/members/${item.user_id}`} className="mr-1 font-bold text-white">
+            {item.profile?.nickname ?? '라이더'}
+          </Link>
+          <TitleBadge title={item.profile?.equipped_title} className="mr-1 !text-[8.5px]" />
+          <CommentContent content={item.content} />
+        </p>
+        <div className="mt-0.5 flex items-center gap-2">
+          <p className="text-[9px] text-steel">{timeAgo(item.created_at)}</p>
+          <button
+            type="button"
+            onClick={() => startReply(item)}
+            className="text-[9px] font-bold text-steel hover:text-ember-300"
+          >
+            답글
+          </button>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          onClick={() =>
+            onReport({
+              type: 'comment',
+              id: item.id,
+              postId: post.id,
+              label: item.content,
+            })
+          }
+          className="rounded p-1 text-steel/70 hover:text-white"
+          aria-label="댓글 신고"
+        >
+          <FlagIcon className="h-3 w-3" />
+        </button>
+        {item.user_id === meId || isAdmin ? (
+          <button
+            type="button"
+            onClick={() => onDeleteComment(post, item)}
+            className="rounded p-1 text-steel/70 hover:text-rose-300"
+            aria-label="댓글 삭제"
+          >
+            <XIcon className="h-3 w-3" />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
 
   return (
     <article id={`post-${post.id}`} className="card scroll-mt-20 overflow-hidden">
@@ -76,6 +202,7 @@ export function PostCard({
             <Link href={`/members/${post.user_id}`} className="truncate text-[12.5px] font-extrabold text-white">
               {author?.nickname ?? '탈퇴한 라이더'}
             </Link>
+            <TitleBadge title={author?.equipped_title} />
             <Badge tone={meta.tone}>{meta.label}</Badge>
             {post.is_hidden ? <Badge tone="red">숨김</Badge> : null}
           </p>
@@ -120,7 +247,9 @@ export function PostCard({
           {post.title}
         </p>
         {post.body ? (
-          <p className="mt-1 whitespace-pre-line text-[12px] leading-relaxed text-white/75">{post.body}</p>
+          <p className="mt-1 whitespace-pre-line text-[12px] leading-relaxed text-white/75">
+            <CommentContent content={post.body} />
+          </p>
         ) : null}
       </div>
 
@@ -165,84 +294,83 @@ export function PostCard({
 
       {comments.length > 0 ? (
         <div className="space-y-2 border-t border-white/[0.05] px-4 py-3">
-          {!expanded && comments.length > 2 ? (
+          {!expanded && totalRows > 2 ? (
             <button
               type="button"
               onClick={() => setExpanded(true)}
               className="text-[10.5px] font-semibold text-steel hover:text-white"
             >
-              댓글 {comments.length - 2}개 더 보기
+              댓글 {totalRows - 2}개 더 보기
             </button>
           ) : null}
-          {shownComments.map((item) => (
-            <div key={item.id} className="flex items-start gap-2">
-              <Link href={`/members/${item.user_id}`} className="mt-0.5 shrink-0">
-                <Avatar nickname={item.profile?.nickname ?? '라이더'} src={item.profile?.avatar_url} size={24} zoomable={false} />
-              </Link>
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] leading-relaxed text-white/80">
-                  <Link href={`/members/${item.user_id}`} className="mr-1 font-bold text-white">
-                    {item.profile?.nickname ?? '라이더'}
-                  </Link>
-                  {item.content}
-                </p>
-                <p className="mt-0.5 text-[9px] text-steel">{timeAgo(item.created_at)}</p>
-              </div>
-              <div className="flex shrink-0 items-center gap-0.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onReport({
-                      type: 'comment',
-                      id: item.id,
-                      postId: post.id,
-                      label: item.content,
-                    })
-                  }
-                  className="rounded p-1 text-steel/70 hover:text-white"
-                  aria-label="댓글 신고"
-                >
-                  <FlagIcon className="h-3 w-3" />
-                </button>
-                {item.user_id === meId || isAdmin ? (
-                  <button
-                    type="button"
-                    onClick={() => onDeleteComment(post, item)}
-                    className="rounded p-1 text-steel/70 hover:text-rose-300"
-                    aria-label="댓글 삭제"
-                  >
-                    <XIcon className="h-3 w-3" />
-                  </button>
-                ) : null}
-              </div>
+          {shownThreads.map((thread) => (
+            <div key={thread.root.id}>
+              {renderComment(thread.root, false)}
+              {thread.replies.map((reply) => renderComment(reply, true))}
             </div>
           ))}
         </div>
       ) : null}
 
-      <div className="flex items-center gap-2 border-t border-white/[0.05] px-3 py-2.5">
-        <input
-          className="input-sm flex-1 text-[12px]"
-          value={comment}
-          onChange={(event) => setComment(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault();
-              void submitComment();
-            }
-          }}
-          placeholder="댓글을 남겨 보세요"
-          maxLength={300}
-          aria-label="댓글 입력"
-        />
-        <button
-          type="button"
-          onClick={() => void submitComment()}
-          disabled={!comment.trim() || sending}
-          className="shrink-0 rounded-lg bg-ember-500 px-3 py-2 text-[11.5px] font-extrabold text-charcoal-950 disabled:opacity-40"
-        >
-          등록
-        </button>
+      <div className="border-t border-white/[0.05] px-3 py-2.5">
+        {replyTo ? (
+          <div className="mb-1.5 flex items-center justify-between rounded-lg bg-ember-500/10 px-2 py-1">
+            <span className="truncate text-[10px] font-bold text-ember-200">
+              @{replyTo.nickname} 님에게 답글 남기는 중
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setReplyTo(null);
+                setComment((prev) => prev.replace(/^@[가-힣A-Za-z0-9_]{2,20}\s/, ''));
+              }}
+              className="text-[10px] text-ember-200/70 hover:text-ember-100"
+            >
+              취소
+            </button>
+          </div>
+        ) : null}
+
+        {mentionCandidates.length > 0 ? (
+          <div className="mb-1.5 flex flex-wrap gap-1 rounded-lg border border-white/[0.06] bg-charcoal-950/80 p-1.5">
+            {mentionCandidates.map((member) => (
+              <button
+                key={member.id}
+                type="button"
+                onClick={() => applyMention(member)}
+                className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-white/80 hover:border-ember-500/40 hover:text-ember-200"
+              >
+                @{member.nickname}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="flex items-center gap-2">
+          <input
+            ref={inputRef}
+            className="input-sm flex-1 text-[12px]"
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                void submitComment();
+              }
+            }}
+            placeholder={replyTo ? `@${replyTo.nickname} 님에게 답글` : '댓글을 남겨 보세요 (@닉네임 으로 태그)'}
+            maxLength={300}
+            aria-label="댓글 입력"
+          />
+          <button
+            type="button"
+            onClick={() => void submitComment()}
+            disabled={!comment.trim() || sending}
+            className="shrink-0 rounded-lg bg-ember-500 px-3 py-2 text-[11.5px] font-extrabold text-charcoal-950 disabled:opacity-40"
+          >
+            {replyTo ? '답글' : '등록'}
+          </button>
+        </div>
       </div>
     </article>
   );

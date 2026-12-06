@@ -80,6 +80,17 @@ export function QuestCard({
             <span className="rounded-full border border-ember-500/20 bg-ember-500/10 px-2 py-0.5 text-[10.5px] font-extrabold text-ember-300">
               +{formatPoints(quest.points)}
             </span>
+            {quest.region ? (
+              <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-white/70">
+                {quest.region}
+                {quest.sub_region ? ` · ${quest.sub_region}` : ''}
+              </span>
+            ) : null}
+            {quest.theme ? (
+              <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-steel">
+                {quest.theme}
+              </span>
+            ) : null}
             {place ? (
               <span className="max-w-[13rem] truncate rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-white/70">
                 📍 {place.name}
