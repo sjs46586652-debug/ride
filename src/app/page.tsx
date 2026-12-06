@@ -7,6 +7,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { RidingTip } from '@/components/RidingTip';
 import { Avatar, Badge, EmptyState, ProgressBar, ProgressRing, ScreenLoader, SectionHeader, StatCard } from '@/components/ui';
 import { BellIcon, ChevronRightIcon, CrownIcon, FeedIcon, MedalIcon, RouteIcon, TrophyIcon } from '@/components/icons';
+import { PatchNotesButton } from '@/components/PatchNotes';
 import { getSupabase, readableError } from '@/lib/supabase';
 import {
   QUEST_TYPE_ICON,
@@ -179,6 +180,9 @@ function Dashboard() {
 
   return (
     <div className="space-y-5 animate-fade-up">
+      {/* ── 패치노트 (홈 최상단 · 누르면 버전별 내역 모달) ── */}
+      <PatchNotesButton />
+
       {error ? (
         <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[12.5px] text-rose-200">
           {error}
