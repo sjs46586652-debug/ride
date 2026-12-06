@@ -1047,7 +1047,9 @@ with check (
   and exists (
     select 1 from public.submissions s
     join public.profiles p on p.id = s.user_id
-    where s.id = submission_id and s.status = 'approved'
+    where s.id = submission_id
+      and s.status = 'approved'
+      and s.user_id <> auth.uid()
       and coalesce(p.is_profile_public, true)
   )
 );
