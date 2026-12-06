@@ -486,6 +486,33 @@ function QuestPanel({
   const [endsAt, setEndsAt] = useState('');
   const [sortOrder, setSortOrder] = useState('0');
   const [isPublic, setIsPublic] = useState(true);
+  const [editPoints, setEditPoints] = useState<Record<string, string>>({});
+
+  const changePoints = async (quest: Quest) => {
+    const raw = editPoints[quest.id] ?? String(quest.points);
+    const nextPoints = Math.max(0, Number(raw) || 0);
+    start();
+    try {
+      const supabase = getSupabase();
+      const { data, error: rpcError } = await supabase.rpc('update_quest_points', {
+        p_quest_id: quest.id,
+        p_new_points: nextPoints,
+        p_reason: '관리자 콘텐츠 관리에서 점수 수정',
+      });
+      if (rpcError) throw rpcError;
+      const result = data as { changed?: boolean; old_points?: number; new_points?: number; members?: number; total_applied?: number } | null;
+      await finish(
+        result?.changed === false
+          ? '점수가 같아 변경하지 않았습니다.'
+          : `"${quest.title}" 점수를 ${result?.old_points ?? quest.points}P → ${result?.new_points ?? nextPoints}P 로 변경했습니다.
+` +
+            `승인 회원 ${result?.members ?? 0}명 포인트 합계 ${result?.total_applied ?? 0}P 조정 (알림·로그 기록됨).`
+      );
+      setEditPoints((prev) => ({ ...prev, [quest.id]: '' }));
+    } catch (err) {
+      fail(err);
+    }
+  };
 
   const create = async () => {
     if (!title.trim()) {
@@ -676,6 +703,28 @@ function QuestPanel({
                   ))}
                 </select>
                 <DeleteButton onClick={() => void remove(quest)} />
+              </div>
+              <div className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2 py-1.5">
+                <span className="text-[9.5px] font-semibold text-steel">점수 수정</span>
+                <input
+                  type="number"
+                  className="w-16 rounded border border-white/10 bg-charcoal-950 px-1.5 py-0.5 text-[10.5px] text-white outline-none"
+                  value={editPoints[quest.id] ?? ''}
+                  placeholder={String(quest.points)}
+                  onChange={(e) => setEditPoints((prev) => ({ ...prev, [quest.id]: e.target.value }))}
+                  disabled={busy}
+                />
+                <button
+                  type="button"
+                  className="rounded border border-ember-500/30 bg-ember-500/10 px-2 py-0.5 text-[10px] font-bold text-ember-300 disabled:opacity-50"
+                  onClick={() => void changePoints(quest)}
+                  disabled={busy || !(editPoints[quest.id] ?? '').trim()}
+                >
+                  적용
+                </button>
+                <span className="text-[9px] leading-tight text-steel/80">
+                  배포된 퀘스트도 가능 · 승인 회원 포인트가 차액만큼 자동 조정됩니다
+                </span>
               </div>
             </div>
           ))}

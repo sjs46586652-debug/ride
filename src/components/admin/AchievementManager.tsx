@@ -99,7 +99,7 @@ export function AchievementManager() {
       category: item.category ?? 'quest',
       condition_type: item.condition_type,
       threshold: item.threshold,
-      points_reward: item.points_reward,
+      points_reward: 0,
       sort_order: item.sort_order,
       image_url: item.image_url ?? '',
       is_active: item.is_active !== false,
@@ -144,7 +144,7 @@ export function AchievementManager() {
         category: draft.category,
         condition_type: draft.condition_type,
         threshold: Math.max(1, Number(draft.threshold) || 1),
-        points_reward: Math.max(0, Number(draft.points_reward) || 0),
+        points_reward: 0,
         sort_order: Number(draft.sort_order) || 0,
         image_url: draft.image_url.trim() || null,
         is_active: draft.is_active,
@@ -212,6 +212,10 @@ export function AchievementManager() {
     <div className="space-y-4">
       {error ? <Alert tone="error">{error}</Alert> : null}
       {notice ? <Alert tone="success">{notice}</Alert> : null}
+
+      <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-[10.5px] leading-relaxed text-steel">
+        🏅 업적은 <span className="text-white/85">배지와 기록만 지급</span>하며 포인트는 지급하지 않습니다. (업적 보상은 항상 0P)
+      </div>
 
       <div className="flex items-center justify-between gap-2">
         <SectionHeader title="업적 관리" subtitle={`전체 ${items.length}종 · 사용 중 ${activeCount}종`} />
@@ -322,13 +326,7 @@ export function AchievementManager() {
             </div>
             <div>
               <label className="label">보상 P</label>
-              <input
-                type="number"
-                className="input-sm"
-                value={draft.points_reward}
-                min={0}
-                onChange={(event) => setDraft({ ...draft, points_reward: Number(event.target.value) })}
-              />
+              <div className="input-sm flex items-center justify-center text-[11px] font-bold text-steel">0P · 지급 안 함</div>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">

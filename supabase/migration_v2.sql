@@ -61,14 +61,14 @@ create index if not exists achievements_active_idx
 insert into public.achievements
   (code, title, description, icon, condition_type, threshold, points_reward, sort_order, tier, category, is_active)
 values
-  ('first_start',   '첫 시동',       '첫 번째 퀘스트를 완료했습니다.',              '🔑', 'quests', 1,     50,   110, 'bronze', 'quest', true),
-  ('rookie_rider',  '초보 라이더',   '퀘스트 5개를 완료했습니다.',                  '🏍️', 'quests', 5,    100,   120, 'bronze', 'quest', true),
-  ('skilled_rider', '숙련 라이더',   '퀘스트 20개를 완료했습니다.',                 '🛠️', 'quests', 20,   300,   130, 'silver', 'quest', true),
-  ('quest_hunter',  '퀘스트 헌터',   '퀘스트 50개를 완료했습니다.',                 '🎯', 'quests', 50,   700,   140, 'gold',   'quest', true),
-  ('steady_rider',  '꾸준한 라이더', '4주 연속으로 라이딩 활동을 이어갔습니다.',    '📅', 'streak', 4,    300,   150, 'silver', 'quest', true),
-  ('collector',     '수집광',        '스탬프·배지를 10개 획득했습니다.',            '🎖️', 'stamps', 10,   300,   160, 'gold',   'stamp', true),
-  ('legend_rider',  '전설의 라이더', '누적 10,000포인트를 달성했습니다.',           '👑', 'points', 10000, 1000, 170, 'legend', 'point', true),
-  ('challenger',    '도전 정신',     '특별 이벤트 퀘스트를 완료했습니다.',          '🎪', 'event',  1,     500,   180, 'gold',   'event', true)
+  ('first_start',   '첫 시동',       '첫 번째 퀘스트를 완료했습니다.',              '🔑', 'quests', 1,      0,   110, 'bronze', 'quest', true),
+  ('rookie_rider',  '초보 라이더',   '퀘스트 5개를 완료했습니다.',                  '🏍️', 'quests', 5,      0,   120, 'bronze', 'quest', true),
+  ('skilled_rider', '숙련 라이더',   '퀘스트 20개를 완료했습니다.',                 '🛠️', 'quests', 20,     0,   130, 'silver', 'quest', true),
+  ('quest_hunter',  '퀘스트 헌터',   '퀘스트 50개를 완료했습니다.',                 '🎯', 'quests', 50,     0,   140, 'gold',   'quest', true),
+  ('steady_rider',  '꾸준한 라이더', '4주 연속으로 라이딩 활동을 이어갔습니다.',    '📅', 'streak', 4,      0,   150, 'silver', 'quest', true),
+  ('collector',     '수집광',        '스탬프·배지를 10개 획득했습니다.',            '🎖️', 'stamps', 10,     0,   160, 'gold',   'stamp', true),
+  ('legend_rider',  '전설의 라이더', '누적 10,000포인트를 달성했습니다.',           '👑', 'points', 10000,  0,   170, 'legend', 'point', true),
+  ('challenger',    '도전 정신',     '특별 이벤트 퀘스트를 완료했습니다.',          '🎪', 'event',  1,      0,   180, 'gold',   'event', true)
 on conflict (code) do update
   set title          = excluded.title,
       description    = excluded.description,
@@ -420,7 +420,6 @@ returns integer language plpgsql security definer set search_path = public as $$
 declare
   r         record;
   v_value   integer;
-  v_balance integer;
   v_count   integer := 0;
   v_body    text;
 begin
@@ -443,18 +442,8 @@ begin
       on conflict (user_id, achievement_id) do nothing;
 
       if found then
-        if r.points_reward > 0 then
-          update public.profiles
-             set points = points + r.points_reward
-           where id = p_user_id
-          returning points into v_balance;
-
-          insert into public.point_logs (user_id, type, amount, balance_after, reason)
-          values (p_user_id, 'earn', r.points_reward, v_balance, '업적 달성: ' || r.title);
-        end if;
-
-        v_body := coalesce(r.description, r.title || ' 업적을 달성했습니다.')
-                  || case when r.points_reward > 0 then ' (+' || r.points_reward || 'P)' else '' end;
+        -- 업적은 배지·기록만 지급합니다. 포인트(profiles.points / point_logs)는 변동 없음.
+        v_body := coalesce(r.description, r.title || ' 업적을 달성했습니다.');
 
         insert into public.notifications (user_id, type, title, body, link)
         values (p_user_id, 'achievement', '업적 달성 ' || r.icon,

@@ -49,12 +49,13 @@ export default function AuthPage() {
       {/* 브랜드 히어로 */}
       <div className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-charcoal-900 px-5 py-7 text-center shadow-card">
         <div className="pointer-events-none absolute -top-24 left-1/2 h-56 w-56 -translate-x-1/2 rounded-full bg-ember-500/20 blur-3xl" />
-        <div className="relative mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-ember-500/30 bg-ember-500/10">
-          <span className="text-3xl">🏍️</span>
+        <div className="relative mx-auto flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl bg-white ring-1 ring-white/15">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand-yuja.png" alt="Team Yuja" className="h-full w-full object-cover" />
         </div>
-        <h1 className="relative mt-4 text-[22px] font-extrabold tracking-[0.18em] text-white">RIDE QUEST</h1>
+        <h1 className="relative mt-4 text-[22px] font-extrabold tracking-[0.18em] text-white">TEAM YUJA</h1>
         <p className="relative mt-1 text-[11.5px] leading-relaxed text-steel">
-          라이딩하며 스탬프를 모으는 동호회 전용 스탬프투어
+          유유자적 낭만라이더 · 라이딩하며 스탬프를 모으는 동호회 전용 스탬프투어
           <br />
           <span className="text-ember-400/90">가입 후 운영진 승인</span>이 완료되면 모든 퀘스트에 참여할 수 있습니다.
         </p>

@@ -581,7 +581,6 @@ returns integer language plpgsql security definer set search_path = public as $$
 declare
   r         record;
   v_value   integer;
-  v_balance integer;
   v_count   integer := 0;
 begin
   perform set_config('ridequest.system', 'on', true);
@@ -609,19 +608,10 @@ begin
       on conflict (user_id, achievement_id) do nothing;
 
       if found then
-        if r.points_reward > 0 then
-          update public.profiles
-             set points = points + r.points_reward
-           where id = p_user_id
-          returning points into v_balance;
-
-          insert into public.point_logs (user_id, type, amount, balance_after, reason)
-          values (p_user_id, 'earn', r.points_reward, v_balance, '업적 달성: ' || r.title);
-        end if;
-
+        -- 업적은 배지만 지급합니다 (포인트 지급 없음)
         insert into public.notifications (user_id, type, title, body, link)
         values (p_user_id, 'achievement', '업적 달성 ' || r.icon,
-                r.title || ' 업적을 달성했습니다.', '/stamps');
+                r.title || ' 업적을 달성했습니다.', '/achievements');
 
         v_count := v_count + 1;
       end if;
@@ -865,21 +855,36 @@ begin
     raise exception '관리자만 승인을 취소할 수 있습니다.' using errcode = '42501';
   end if;
 
+  -- role/status/points 보호 트리거를 통과시키는 내부 플래그
   perform set_config('ridequest.system', 'on', true);
 
   select * into v_sub from public.submissions where id = p_submission_id for update;
   if not found then
     raise exception '제출물을 찾을 수 없습니다.';
   end if;
+
+  -- 이미 취소된 건: 오류 대신 결과를 돌려줍니다(화면에서 "이미 취소됨" 안내)
+  if v_sub.status = 'revoked' then
+    select points into v_balance from public.profiles where id = v_sub.user_id;
+    return jsonb_build_object(
+      'success', true,
+      'already_revoked', true,
+      'submission_id', v_sub.id,
+      'points_revoked', 0,
+      'balance', coalesce(v_balance, 0)
+    );
+  end if;
+
   if v_sub.status <> 'approved' then
     raise exception '승인된 제출물만 취소할 수 있습니다. (현재 상태: %)', v_sub.status;
   end if;
 
   select * into v_quest from public.quests where id = v_sub.quest_id;
 
-  select coalesce(sum(amount), 0) into v_earned
+  -- 회수할 포인트 = 이 제출물로 실제 지급된 포인트(지급 + 점수 조정)의 합
+  select coalesce(sum(amount), 0)::int into v_earned
   from public.point_logs
-  where submission_id = v_sub.id and type = 'earn';
+  where submission_id = v_sub.id and type in ('earn', 'adjust');
 
   update public.submissions
      set status = 'revoked',
@@ -887,6 +892,10 @@ begin
          reviewed_by = v_actor,
          reviewed_at = now()
    where id = v_sub.id;
+
+  -- 이 제출물로 받은 스탬프만 제거
+  delete from public.user_stamps where submission_id = v_sub.id;
+  get diagnostics v_stamp = row_count;
 
   if v_earned > 0 then
     update public.profiles
@@ -906,8 +915,6 @@ begin
     select points into v_balance from public.profiles where id = v_sub.user_id;
   end if;
 
-  delete from public.user_stamps where submission_id = v_sub.id;
-
   insert into public.notifications (user_id, type, title, body, link)
   values (v_sub.user_id, 'submission_revoked', '승인이 취소되었습니다',
           coalesce(v_quest.title, '퀘스트') || ' · 회수 포인트: ' || v_earned || 'P'
@@ -917,9 +924,113 @@ begin
   insert into public.admin_logs (actor_id, action, target_user_id, target_submission_id, detail)
   values (v_actor, 'revoke_submission', v_sub.user_id, v_sub.id,
           jsonb_build_object('points_revoked', v_earned, 'reason', v_reason,
-                             'quest', v_quest.title));
+                             'quest', v_quest.title, 'stamps_removed', v_stamp));
 
-  return jsonb_build_object('success', true, 'points_revoked', v_earned, 'balance', v_balance);
+  return jsonb_build_object(
+    'success', true,
+    'already_revoked', false,
+    'submission_id', v_sub.id,
+    'points_revoked', v_earned,
+    'stamps_removed', v_stamp,
+    'balance', coalesce(v_balance, 0)
+  );
+end $$;
+
+-- 6.5 배포된 퀘스트의 점수 수정 + 승인 회원 포인트 일괄 조정(관리자)
+create or replace function public.update_quest_points(
+  p_quest_id  uuid,
+  p_new_points integer,
+  p_reason    text default null
+) returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_quest   public.quests;
+  v_old     integer := 0;
+  v_delta   integer := 0;
+  v_actor   uuid := auth.uid();
+  v_reason  text := btrim(coalesce(p_reason, ''));
+  r         record;
+  v_balance integer := 0;
+  v_applied integer := 0;
+  v_members integer := 0;
+  v_total   integer := 0;
+begin
+  if not public.is_admin() then
+    raise exception '관리자만 퀘스트 점수를 수정할 수 있습니다.' using errcode = '42501';
+  end if;
+  if p_new_points is null or p_new_points < 0 or p_new_points > 100000 then
+    raise exception '퀘스트 점수는 0 ~ 100000 사이로 입력해 주세요.';
+  end if;
+
+  perform set_config('ridequest.system', 'on', true);
+
+  select * into v_quest from public.quests where id = p_quest_id for update;
+  if not found then
+    raise exception '퀘스트를 찾을 수 없습니다.';
+  end if;
+
+  v_old := coalesce(v_quest.points, 0);
+  if v_old = p_new_points then
+    return jsonb_build_object(
+      'success', true, 'changed', false,
+      'quest_id', v_quest.id, 'old_points', v_old, 'new_points', p_new_points,
+      'delta', 0, 'members', 0, 'total_applied', 0);
+  end if;
+
+  v_delta := p_new_points - v_old;
+
+  update public.quests set points = p_new_points where id = v_quest.id;
+
+  -- 이 퀘스트로 승인받은 회원 전원의 포인트를 차액만큼 조정
+  for r in
+    select s.user_id, s.id as submission_id
+    from public.submissions s
+    where s.quest_id = v_quest.id
+      and s.status = 'approved'
+    order by s.created_at
+  loop
+    select points into v_balance from public.profiles where id = r.user_id for update;
+    v_balance := coalesce(v_balance, 0);
+    v_applied := greatest(0, v_balance + v_delta) - v_balance;
+
+    if v_applied <> 0 then
+      update public.profiles
+         set points = v_balance + v_applied
+       where id = r.user_id
+      returning points into v_balance;
+
+      insert into public.point_logs
+        (user_id, type, amount, balance_after, reason, quest_id, submission_id, season_id, created_by)
+      values
+        (r.user_id, 'adjust', v_applied, v_balance,
+         '퀘스트 점수 변경: ' || v_quest.title || ' (' || v_old || '→' || p_new_points || 'P)'
+           || case when v_reason <> '' then ' · ' || v_reason else '' end,
+         v_quest.id, r.submission_id, v_quest.season_id, v_actor);
+
+      insert into public.notifications (user_id, type, title, body, link)
+      values (r.user_id, 'system', '퀘스트 점수가 변경되었습니다',
+              v_quest.title || ' 점수가 ' || v_old || 'P → ' || p_new_points || 'P 로 조정되어 '
+                || '회원님 포인트가 ' || case when v_applied > 0 then '+' else '' end
+                || v_applied || 'P 변동되었습니다.',
+              '/quests/' || v_quest.id);
+
+      v_members := v_members + 1;
+      v_total   := v_total + v_applied;
+    end if;
+  end loop;
+
+  insert into public.admin_logs (actor_id, action, target_user_id, detail)
+  values (v_actor, 'update_quest_points', null,
+          jsonb_build_object(
+            'quest_id', v_quest.id, 'quest', v_quest.title,
+            'old_points', v_old, 'new_points', p_new_points, 'delta', v_delta,
+            'affected_members', v_members, 'total_applied', v_total,
+            'reason', v_reason));
+
+  return jsonb_build_object(
+    'success', true, 'changed', true,
+    'quest_id', v_quest.id, 'quest', v_quest.title,
+    'old_points', v_old, 'new_points', p_new_points, 'delta', v_delta,
+    'members', v_members, 'total_applied', v_total);
 end $$;
 
 -- 6.4 반려된 제출물 재제출 (본인만, 반려 상태에서만)
@@ -1186,6 +1297,7 @@ grant execute on function public.grant_auto_quests(uuid)       to authenticated;
 grant execute on function public.approve_submission(uuid)      to authenticated;
 grant execute on function public.reject_submission(uuid, text) to authenticated;
 grant execute on function public.revoke_submission(uuid, text) to authenticated;
+grant execute on function public.update_quest_points(uuid, integer, text) to authenticated;
 grant execute on function public.resubmit_submission(uuid, text) to authenticated;
 grant execute on function public.approve_member(uuid)          to authenticated;
 grant execute on function public.reject_member(uuid, text)     to authenticated;

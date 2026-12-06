@@ -324,6 +324,12 @@ export function Modal({
   size?: 'sm' | 'md' | 'lg' | 'xl';
   footer?: ReactNode;
 }) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -338,8 +344,6 @@ export function Modal({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
-
   const widths = {
     sm: 'max-w-sm',
     md: 'max-w-md',
@@ -347,7 +351,10 @@ export function Modal({
     xl: 'max-w-4xl',
   } as const;
 
-  return (
+  // 카드(backdrop-blur) 안에 중첩되면 fixed 가 그 카드 기준으로 갇히므로 body 포털로 띄웁니다.
+  if (!open || !mounted) return null;
+
+  return createPortal(
     <div className="fixed inset-0 z-[100] flex items-end justify-center sm:items-center">
       <button
         type="button"
@@ -377,7 +384,8 @@ export function Modal({
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer ? <div className="border-t border-white/[0.06] px-5 py-4">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

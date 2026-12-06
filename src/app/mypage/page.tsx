@@ -667,7 +667,7 @@ function MyPageInner() {
       </section>
 
       <p className="pb-2 text-center text-[10px] leading-relaxed text-steel/70">
-        RIDE QUEST v1.0 · 안전 장비 착용, 안전 운전 🏍️
+        Team Yuja v1.0 · 안전 장비 착용, 안전 운전 🏍️
       </p>
 
       {viewer ? (

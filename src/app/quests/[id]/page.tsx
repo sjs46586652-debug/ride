@@ -227,7 +227,7 @@ function QuestDetail() {
   const shareQuest = async () => {
     if (!quest || typeof window === 'undefined') return;
     const url = `${window.location.origin}/quests/${quest.id}`;
-    const text = `${quest.title} · RIDE QUEST 스탬프투어`;
+    const text = `${quest.title} · Team Yuja 스탬프투어`;
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({ title: quest.title, text, url });

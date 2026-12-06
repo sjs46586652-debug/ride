@@ -40,13 +40,14 @@ export function TopBar() {
     <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-charcoal-950/80 backdrop-blur-xl">
       <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
         <Link href="/" className="flex items-center gap-2.5">
-          <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-ember-500/15 ring-1 ring-ember-500/40">
-            <span className="text-[15px] leading-none">🏍️</span>
+          <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-white/15">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand-yuja.png" alt="Team Yuja" className="h-full w-full object-cover" />
           </span>
           <span className="flex flex-col leading-none">
-            <span className="text-[13px] font-extrabold tracking-[0.16em] text-white">RIDE QUEST</span>
+            <span className="text-[13px] font-extrabold tracking-[0.16em] text-white">TEAM YUJA</span>
             <span className="mt-0.5 text-[9px] font-semibold tracking-[0.22em] text-ember-500/80">
-              MOTORCYCLE STAMP TOUR
+              RIDE QUEST · STAMP TOUR
             </span>
           </span>
         </Link>

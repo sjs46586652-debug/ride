@@ -14,6 +14,19 @@ const STATUS_TABS: Array<{ value: SubmissionStatus; label: string }> = [
   { value: 'revoked', label: '승인 취소' },
 ];
 
+/** RPC 오류 문장에 다음에 해야 할 일을 덧붙입니다. */
+function hintForRpcError(message: string): string {
+  if (message.includes('function') && (message.includes('not exist') || message.includes('Could not find')))
+    return `${message}\n\nDB에 revoke_submission 함수가 없습니다. Supabase SQL Editor 에서 migration_v2.sql 이후 ride-quest-fix-patch.sql 을 실행해 주세요.`;
+  if (message.includes('permission denied') && message.includes('function'))
+    return `${message}\n\n이 계정에 함수 실행 권한이 없습니다. ride-quest-fix-patch.sql 의 grant 문을 실행해 주세요.`;
+  if (message.includes('JWT') || message.includes('jwt'))
+    return `${message}\n\n로그인이 만료되었습니다. 다시 로그인한 뒤 시도해 주세요.`;
+  if (message.includes('승인된 제출물만'))
+    return `${message}\n\n이미 취소되었거나 상태가 바뀐 제출물입니다. “승인” 탭에서 새로고침해 주세요.`;
+  return message;
+}
+
 export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
   const [status, setStatus] = useState<SubmissionStatus>('pending');
   const [items, setItems] = useState<Submission[]>([]);
@@ -31,6 +44,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
   const [detail, setDetail] = useState<Submission | null>(null);
   const [reasonModal, setReasonModal] = useState<{ type: 'reject' | 'revoke'; submission: Submission } | null>(null);
   const [reason, setReason] = useState('');
+  const [modalError, setModalError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
 
@@ -153,36 +167,63 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
     await afterChange();
   };
 
+  const openReasonModal = (type: 'reject' | 'revoke', submission: Submission) => {
+    setReason('');
+    setModalError(null);
+    setError(null);
+    setNotice(null);
+    setReasonModal({ type, submission });
+    // 상세 모달이 뒤에 열려 있으면 오류/버튼이 가려지므로 항상 하나만 띄웁니다.
+    setDetail(null);
+  };
+
+  const closeReasonModal = () => {
+    if (busy) return;
+    setReasonModal(null);
+    setModalError(null);
+    setReason('');
+  };
+
   const submitReasonAction = async () => {
     if (!reasonModal) return;
     if (reason.trim().length < 2) {
-      setError('사유를 2자 이상 입력해 주세요.');
+      setModalError('사유를 2자 이상 입력해 주세요.');
       return;
     }
     setBusy(true);
+    setModalError(null);
     setError(null);
     setNotice(null);
     try {
       const supabase = getSupabase();
-      const rpcName = reasonModal.type === 'reject' ? 'reject_submission' : 'revoke_submission';
-      const { data, error: rpcError } = await supabase.rpc(rpcName, {
+      const isRevoke = reasonModal.type === 'revoke';
+      const { data, error: rpcError } = await supabase.rpc(isRevoke ? 'revoke_submission' : 'reject_submission', {
         p_submission_id: reasonModal.submission.id,
         p_reason: reason.trim(),
       });
       if (rpcError) throw rpcError;
 
-      if (reasonModal.type === 'revoke') {
-        const result = data as { points_revoked?: number } | null;
-        setNotice(`승인을 취소하고 ${result?.points_revoked ?? 0}P 를 회수했습니다.`);
+      if (isRevoke) {
+        const result = data as { points_revoked?: number; balance?: number } | null;
+        setNotice(
+          `승인을 취소하고 ${result?.points_revoked ?? 0}P 를 회수했습니다.` +
+            (typeof result?.balance === 'number' ? ` (회원 잔액 ${result.balance}P)` : '')
+        );
       } else {
         setNotice('반려 처리했습니다. 사유가 회원에게 알림으로 전달됩니다.');
       }
       setReasonModal(null);
       setReason('');
       setDetail(null);
-      await afterChange();
+      // 처리 결과가 바로 보이도록 해당 상태 탭으로 이동합니다.
+      const nextStatus: SubmissionStatus = isRevoke ? 'revoked' : 'rejected';
+      if (nextStatus !== status) setStatus(nextStatus);
+      else await afterChange();
+      onChanged();
     } catch (err) {
-      setError(readableError(err));
+      const message = readableError(err);
+      setModalError(hintForRpcError(message));
+      setError(message);
     } finally {
       setBusy(false);
     }
@@ -373,8 +414,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
                             type="button"
                             className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[10.5px] font-bold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
                             onClick={() => {
-                              setReasonModal({ type: 'reject', submission: item });
-                              setReason('');
+                              openReasonModal('reject', item);
                             }}
                             disabled={busy}
                           >
@@ -388,8 +428,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
                           type="button"
                           className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[10.5px] font-semibold text-white/80 hover:bg-white/[0.07] disabled:opacity-50"
                           onClick={() => {
-                            setReasonModal({ type: 'revoke', submission: item });
-                            setReason('');
+                            openReasonModal('revoke', item);
                           }}
                           disabled={busy}
                         >
@@ -436,8 +475,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
                     type="button"
                     className="btn-danger flex-1"
                     onClick={() => {
-                      setReasonModal({ type: 'reject', submission: detail });
-                      setReason('');
+                      openReasonModal('reject', detail);
                     }}
                     disabled={busy}
                   >
@@ -450,8 +488,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
                   type="button"
                   className="btn-danger w-full"
                   onClick={() => {
-                    setReasonModal({ type: 'revoke', submission: detail });
-                    setReason('');
+                    openReasonModal('revoke', detail);
                   }}
                   disabled={busy}
                 >
@@ -510,16 +547,22 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
       {/* 반려/취소 사유 모달 */}
       <Modal
         open={!!reasonModal}
-        onClose={() => setReasonModal(null)}
+        onClose={closeReasonModal}
         title={reasonModal?.type === 'reject' ? '사진 반려' : '승인 취소 · 회수'}
         size="sm"
         footer={
           <div className="flex gap-2">
-            <button type="button" className="btn-ghost flex-1" onClick={() => setReasonModal(null)}>
+            <button type="button" className="btn-ghost flex-1" onClick={closeReasonModal} disabled={busy}>
               취소
             </button>
             <button type="button" className="btn-danger flex-1" onClick={() => void submitReasonAction()} disabled={busy}>
-              {reasonModal?.type === 'reject' ? '반려 확정' : '회수 확정'}
+              {busy
+                ? reasonModal?.type === 'reject'
+                  ? '반려 중…'
+                  : '회수 중…'
+                : reasonModal?.type === 'reject'
+                  ? '반려 확정'
+                  : '회수 확정'}
             </button>
           </div>
         }
@@ -529,6 +572,20 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
             ? '반려 사유는 회원에게 알림으로 전달되며, 회원은 사진을 다시 제출할 수 있습니다.'
             : '지급된 포인트와 스탬프가 정확히 회수되며, 모든 이력이 로그에 남습니다.'}
         </p>
+        {reasonModal ? (
+          <div className="mt-3 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-[10.5px] leading-relaxed text-steel">
+            <span className="font-bold text-white/85">{reasonModal.submission.profile?.nickname ?? '회원'}</span>
+            {' · '}
+            {reasonModal.submission.quest?.title ?? '퀘스트'}
+            {' · '}
+            {formatPoints(reasonModal.submission.quest?.points ?? 0)}
+          </div>
+        ) : null}
+        {modalError ? (
+          <div className="mt-3 whitespace-pre-line rounded-xl border border-rose-500/30 bg-rose-500/[0.12] px-3 py-2 text-[11px] leading-relaxed text-rose-200">
+            {modalError}
+          </div>
+        ) : null}
         <textarea
           className="input mt-3 min-h-[96px] resize-none"
           value={reason}

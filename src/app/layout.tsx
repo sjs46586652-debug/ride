@@ -8,20 +8,21 @@ import { AchievementCelebrationHost } from '@/components/AchievementCelebrationH
 
 export const metadata: Metadata = {
   title: {
-    default: 'RIDE QUEST · 오토바이 스탬프투어',
-    template: '%s · RIDE QUEST',
+    default: 'Team Yuja · 라이딩 스탬프투어',
+    template: '%s · Team Yuja',
   },
   description:
-    '오토바이 동호회 전용 스탬프투어. 라이딩하며 스탬프를 모으고, 포인트와 랭킹을 쌓으세요.',
-  applicationName: 'RIDE QUEST',
+    '유유자적 낭만라이더 Team Yuja의 라이딩 스탬프투어. 스탬프를 모으고 포인트와 랭킹을 쌓으세요.',
+  applicationName: 'Team Yuja',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'RIDE QUEST',
+    title: 'Team Yuja',
   },
   icons: {
     icon: [
+      { url: '/favicon.ico', sizes: 'any' },
       { url: '/icons/icon-32.png', sizes: '32x32', type: 'image/png' },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
