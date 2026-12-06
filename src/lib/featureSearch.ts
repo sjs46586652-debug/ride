@@ -168,7 +168,7 @@ export const FEATURES: FeatureItem[] = [
   {
     id: 'my-push',
     title: '푸시 알림 설정',
-    description: '승인·반려·댓글·건의 답변을 폰 상단 알림으로',
+    description: '승인·반려·댓글 소식을 폰 상단 알림으로',
     icon: '🔔',
     keywords: ['알림', '푸시', '상단', '소리', '브라우저', '켜기', '끄기', '설정'],
     href: '/mypage?section=push',
@@ -191,7 +191,7 @@ export const FEATURES: FeatureItem[] = [
     title: '내 제출 내역',
     description: '검수중·승인·반려된 인증 사진과 반려 사유',
     icon: '📷',
-    keywords: ['제출', '인증', '검수', '반려', '사진', '재제출', '내역'],
+    keywords: ['제출', '인증', '검수', '반려', '사진', '재제출', '내역', '기록', '로그'],
     href: '/mypage?section=submissions',
     group: 'my',
     location: '마이페이지',
@@ -226,6 +226,16 @@ export const FEATURES: FeatureItem[] = [
     group: 'my',
     location: '마이페이지',
     popular: true,
+  },
+  {
+    id: 'password-help',
+    title: '비밀번호를 잊었을 때',
+    description: '운영진에게 문의해 임시 비밀번호를 받습니다 (건의함)',
+    icon: '🔑',
+    keywords: ['비밀번호', '패스워드', '재설정', '초기화', '아이디', '로그인', '문의', '잠김', '분실'],
+    href: '/mypage?section=feedback',
+    group: 'my',
+    location: '마이페이지 · 운영진',
   },
   {
     id: 'my-app',
@@ -266,7 +276,7 @@ export const FEATURES: FeatureItem[] = [
     title: '회원 관리',
     description: '가입 승인·포인트 조정·권한 변경',
     icon: '👥',
-    keywords: ['회원', '가입', '승인', '포인트', '권한', '스태프', '정지', '관리'],
+    keywords: ['회원', '가입', '승인', '포인트', '권한', '스태프', '정지', '관리', '비밀번호', '초기화', '재설정'],
     href: '/admin?tab=members',
     group: 'admin',
     location: '관리자 콘솔',
@@ -384,8 +394,8 @@ function scoreTerm(item: FeatureItem, term: string): number {
   else if (keywords.some((word) => word.startsWith(term))) score = Math.max(score, 60);
   else if (keywords.some((word) => word.includes(term))) score = Math.max(score, 40);
 
-  if (description.includes(term)) score = Math.max(score, 22);
-  if (location.includes(term)) score = Math.max(score, 12);
+  if (description.includes(term)) score = Math.max(score, 12);
+  if (location.includes(term)) score = Math.max(score, 8);
 
   return score;
 }
