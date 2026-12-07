@@ -8,6 +8,8 @@ import { triggerPushDispatch } from '@/lib/pushClient';
 import { useAuth } from '@/components/AuthProvider';
 import { SUBMISSION_STATUS_LABEL, type Profile, type Quest, type Submission, type SubmissionStatus } from '@/lib/types';
 import { downloadCsv, formatDateTime, formatPoints, todayStamp } from '@/lib/utils';
+import { ReviewActorLine } from '@/components/ReviewActorLine';
+import { reviewActorText } from '@/lib/reviewActor';
 
 const STATUS_TABS: Array<{ value: SubmissionStatus; label: string }> = [
   { value: 'pending', label: '검수 대기' },
@@ -60,7 +62,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
         supabase
           .from('submissions')
           .select(
-            '*, quest:quests(id, title, points, type, stamp_id), profile:profiles!submissions_user_id_fkey(id, nickname, username, bike_model, avatar_url)'
+            '*, quest:quests(id, title, points, type, stamp_id), profile:profiles!submissions_user_id_fkey(id, nickname, username, bike_model, avatar_url), reviewer:profiles!submissions_reviewed_by_fkey(id, nickname, username), revoker:profiles!submissions_revoked_by_fkey(id, nickname, username)'
           )
           .eq('status', status)
           .order('created_at', { ascending: status === 'pending' })
@@ -239,7 +241,7 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
   const exportCsv = () => {
     downloadCsv(
       `ride-quest-submissions-${status}-${todayStamp()}.csv`,
-      ['제출ID', '회원', '아이디', '퀘스트', '상태', '제출일', '검수일', '반려사유'],
+      ['제출ID', '회원', '아이디', '퀘스트', '상태', '제출일', '검수일', '처리자', '반려사유'],
       items.map((item) => [
         item.id,
         item.profile?.nickname ?? '',
@@ -247,7 +249,14 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
         item.quest?.title ?? '',
         SUBMISSION_STATUS_LABEL[item.status],
         formatDateTime(item.created_at),
-        item.reviewed_at ? formatDateTime(item.reviewed_at) : '',
+        item.status === 'revoked'
+          ? item.revoked_at
+            ? formatDateTime(item.revoked_at)
+            : ''
+          : item.reviewed_at
+            ? formatDateTime(item.reviewed_at)
+            : '',
+        reviewActorText(item),
         item.reject_reason ?? '',
       ])
     );
@@ -401,10 +410,13 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
                     </p>
 
                     {item.reject_reason ? (
-                      <p className="mt-1 rounded-lg border border-rose-500/20 bg-rose-500/[0.08] px-2 py-1 text-[10px] leading-relaxed text-rose-200">
-                        사유 · {item.reject_reason}
-                      </p>
-                    ) : null}
+                      <div className="mt-1 rounded-lg border border-rose-500/20 bg-rose-500/[0.08] px-2 py-1">
+                        <p className="text-[10px] leading-relaxed text-rose-200">사유 · {item.reject_reason}</p>
+                        <ReviewActorLine submission={item} tone="rose" className="mt-0.5" />
+                      </div>
+                    ) : (
+                      <ReviewActorLine submission={item} className="mt-1" />
+                    )}
 
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {item.status === 'pending' ? (
@@ -547,6 +559,15 @@ export function SubmissionReview({ onChanged }: { onChanged: () => void }) {
                 </div>
               ) : null}
             </div>
+
+            {detail.reject_reason || detail.status !== 'pending' ? (
+              <div className="mt-3 rounded-xl border border-rose-500/20 bg-rose-500/[0.07] px-3 py-2">
+                {detail.reject_reason ? (
+                  <p className="text-[11px] leading-relaxed text-rose-200">사유 · {detail.reject_reason}</p>
+                ) : null}
+                <ReviewActorLine submission={detail} tone="rose" className={detail.reject_reason ? 'mt-1' : ''} />
+              </div>
+            ) : null}
           </div>
         ) : null}
       </Modal>

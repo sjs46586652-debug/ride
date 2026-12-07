@@ -74,13 +74,15 @@ function QuestList() {
           .order('sort_order', { ascending: true }),
         supabase
           .from('submissions')
-          .select('id, quest_id, status, reject_reason, created_at')
+          .select(
+            'id, quest_id, status, reject_reason, created_at, reviewed_by, reviewed_at, revoked_by, revoked_at, reviewer:profiles!submissions_reviewed_by_fkey(id, nickname, username), revoker:profiles!submissions_revoked_by_fkey(id, nickname, username)'
+          )
           .eq('user_id', profile.id)
           .order('created_at', { ascending: false }),
       ]);
       setSeason((seasonRes.data as Season | null) ?? null);
       setQuests((questsRes.data ?? []) as Quest[]);
-      setSubmissions((subsRes.data ?? []) as Submission[]);
+      setSubmissions((subsRes.data ?? []) as unknown as Submission[]);
       setError(null);
     } catch (err) {
       setError(readableError(err));

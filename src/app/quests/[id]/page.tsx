@@ -11,6 +11,7 @@ import { QuestMapLinks } from '@/components/QuestMapLinks';
 import { TitleBadge } from '@/components/TitleBadge';
 import { QuestTips } from '@/components/QuestTips';
 import { CertCardButton } from '@/components/VerificationCard';
+import { ReviewActorLine } from '@/components/ReviewActorLine';
 import { Alert, Badge, EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/components/ui';
 import { CameraIcon, CheckIcon, ChevronLeftIcon, LockIcon, UploadIcon, XIcon } from '@/components/icons';
 import { createProofUrl, getSupabase, PROOF_BUCKET, readableError } from '@/lib/supabase';
@@ -86,7 +87,9 @@ function QuestDetail() {
         supabase.from('quests').select('*, stamp:stamps(*), season:seasons(*)').eq('id', questId).maybeSingle(),
         supabase
           .from('submissions')
-          .select('*')
+          .select(
+            '*, reviewer:profiles!submissions_reviewed_by_fkey(id, nickname, username), revoker:profiles!submissions_revoked_by_fkey(id, nickname, username)'
+          )
           .eq('user_id', profile.id)
           .eq('quest_id', questId)
           .order('created_at', { ascending: false }),
@@ -535,6 +538,7 @@ function QuestDetail() {
           <p className="mt-1.5 text-[12px] leading-relaxed text-rose-200/90">
             사유 · {rejectedSubmission.reject_reason ?? '운영진 판단으로 반려되었습니다.'}
           </p>
+          <ReviewActorLine submission={rejectedSubmission} tone="rose" className="mt-1" />
           <p className="mt-1 text-[11px] text-rose-200/60">
             반려된 사진은 다시 제출할 수 있습니다. 아래에서 새 사진을 올려 주세요.
           </p>
@@ -789,9 +793,19 @@ function QuestDetail() {
                     <span className="ml-2 text-[10.5px] font-normal text-steel">{formatDateTime(submission.created_at)}</span>
                   </p>
                   {submission.reject_reason ? (
-                    <p className="mt-0.5 line-clamp-1 text-[10.5px] text-rose-300">사유 · {submission.reject_reason}</p>
+                    <div className="mt-0.5">
+                      <p className="line-clamp-1 text-[10.5px] text-rose-300">사유 · {submission.reject_reason}</p>
+                      <ReviewActorLine submission={submission} tone="rose" showPreviousApprover={false} />
+                    </div>
                   ) : (
-                    <p className="mt-0.5 truncate text-[10.5px] text-steel">{submission.memo ?? '메모 없음'}</p>
+                    <>
+                      <ReviewActorLine
+                        submission={submission}
+                        className="mt-0.5"
+                        showPreviousApprover={false}
+                      />
+                      <p className="mt-0.5 truncate text-[10.5px] text-steel">{submission.memo ?? '메모 없음'}</p>
+                    </>
                   )}
                 </div>
                 <Badge

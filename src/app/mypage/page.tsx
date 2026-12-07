@@ -11,6 +11,7 @@ import { joinBikeModel, splitBikeModel } from '@/lib/bikeModel';
 import { TitleBadge } from '@/components/TitleBadge';
 import { ImageViewer } from '@/components/ImageViewer';
 import { FeedbackBox } from '@/components/FeedbackBox';
+import { ReviewActorLine } from '@/components/ReviewActorLine';
 import { GuideButton } from '@/components/AppGuide';
 import { StreakBadge } from '@/components/StreakBadge';
 import { CertCardButton } from '@/components/VerificationCard';
@@ -113,7 +114,9 @@ function MyPageInner() {
       const [subsRes, logsRes, notifRes, stampsRes] = await Promise.all([
         supabase
           .from('submissions')
-          .select('*, quest:quests(id, title, points, type, stamp_id)')
+          .select(
+            '*, quest:quests(id, title, points, type, stamp_id), reviewer:profiles!submissions_reviewed_by_fkey(id, nickname, username), revoker:profiles!submissions_revoked_by_fkey(id, nickname, username)'
+          )
           .eq('user_id', profile.id)
           .order('created_at', { ascending: false })
           .limit(30),
@@ -807,10 +810,15 @@ function MyPageInner() {
                         {quest ? ` · ${formatPoints(quest.points)}` : ''}
                       </p>
                       {submission.reject_reason ? (
-                        <p className="mt-1.5 rounded-lg border border-rose-500/20 bg-rose-500/[0.08] px-2 py-1 text-[10.5px] leading-relaxed text-rose-200">
-                          반려 사유 · {submission.reject_reason}
-                        </p>
-                      ) : null}
+                        <div className="mt-1.5 rounded-lg border border-rose-500/20 bg-rose-500/[0.08] px-2 py-1">
+                          <p className="text-[10.5px] leading-relaxed text-rose-200">
+                            반려 사유 · {submission.reject_reason}
+                          </p>
+                          <ReviewActorLine submission={submission} tone="rose" className="mt-0.5" />
+                        </div>
+                      ) : (
+                        <ReviewActorLine submission={submission} className="mt-1" />
+                      )}
                       {submission.status === 'rejected' && quest ? (
                         <Link
                           href={`/quests/${submission.quest_id}?resubmit=1`}

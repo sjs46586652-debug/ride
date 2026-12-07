@@ -38,6 +38,18 @@ export function formatDateTime(value: string | Date | null | undefined): string 
   }).format(date);
 }
 
+/** 검수 처리 시각 표시 (v1.3.8) — 올해면 "MM.DD HH:mm", 다른 해면 "YYYY.MM.DD HH:mm" */
+export function formatReviewTime(value: string | Date | null | undefined): string {
+  if (!value) return '-';
+  const date = typeof value === 'string' ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return '-';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const mmdd = `${pad(date.getMonth() + 1)}.${pad(date.getDate())}`;
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return `${sameYear ? mmdd : `${date.getFullYear()}.${mmdd}`} ${time}`;
+}
+
 export function timeAgo(value: string | Date | null | undefined): string {
   if (!value) return '-';
   const date = typeof value === 'string' ? new Date(value) : value;

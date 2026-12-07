@@ -104,10 +104,18 @@ export interface Submission {
   like_count?: number;
   reviewed_by: string | null;
   reviewed_at: string | null;
+  /** v1.3.8 · 승인 취소를 처리한 운영진 (reviewed_by 는 승인자) */
+  revoked_by?: string | null;
+  /** v1.3.8 · 승인 취소 처리 시각 */
+  revoked_at?: string | null;
   created_at: string;
   updated_at: string;
   quest?: Quest | null;
   profile?: Profile | null;
+  /** v1.3.8 · 승인·반려한 운영진 (submissions_reviewed_by_fkey 조인) */
+  reviewer?: Pick<Profile, 'id' | 'nickname' | 'username'> | null;
+  /** v1.3.8 · 승인 취소한 운영진 (submissions_revoked_by_fkey 조인) */
+  revoker?: Pick<Profile, 'id' | 'nickname' | 'username'> | null;
 }
 
 export interface UserStamp {

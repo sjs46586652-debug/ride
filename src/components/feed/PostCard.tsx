@@ -6,7 +6,7 @@ import { Avatar, Badge } from '@/components/ui';
 import { TitleBadge } from '@/components/TitleBadge';
 import { triggerPushDispatch } from '@/lib/pushClient';
 import { ChatIcon, FlagIcon, HeartIcon, XIcon } from '@/components/icons';
-import { cn, timeAgo } from '@/lib/utils';
+import { cn, formatReviewTime, timeAgo } from '@/lib/utils';
 import type { ActivityPost, PostComment, UserRole } from '@/lib/types';
 import type { ReportTarget } from './ReportModal';
 
@@ -29,6 +29,8 @@ export interface RevokeInfo {
   points: number;
   /** 회수 사유 (없으면 빈 문자열) */
   reason: string;
+  /** v1.3.8 · 승인 취소를 처리한 운영진 (닉네임·아이디·시각) */
+  actor: { nickname: string; username: string | null; at: string | null } | null;
 }
 
 /**
@@ -42,7 +44,14 @@ export function readRevoke(metadata?: Record<string, unknown> | null): RevokeInf
   const raw = metadata.revoked_points;
   const points = typeof raw === 'number' ? raw : Number(raw ?? 0);
   const reason = typeof metadata.revoked_reason === 'string' ? metadata.revoked_reason.trim() : '';
-  return { points: Number.isFinite(points) ? points : 0, reason };
+
+  // v1.3.8 · 취소 처리자 스냅샷 (metadata.revoked_by_nickname / _username / revoked_at)
+  const nickname = typeof metadata.revoked_by_nickname === 'string' ? metadata.revoked_by_nickname.trim() : '';
+  const username = typeof metadata.revoked_by_username === 'string' ? metadata.revoked_by_username.trim() : '';
+  const at = typeof metadata.revoked_at === 'string' ? metadata.revoked_at : null;
+  const actor = nickname || at ? { nickname: nickname || '운영진', username: username || null, at } : null;
+
+  return { points: Number.isFinite(points) ? points : 0, reason, actor };
 }
 
 /** 댓글 내용에서 @닉네임 부분을 강조해서 보여줍니다. */
@@ -295,10 +304,19 @@ export function PostCard({
           {post.title}
         </p>
         {revoke ? (
-          <p className="mt-1.5 rounded-lg border border-rose-500/30 bg-rose-500/12 px-2.5 py-1.5 text-[12.5px] font-bold leading-relaxed text-rose-100">
-            승인 취소 · 포인트 회수 -{revoke.points}P
-            {revoke.reason ? <span className="font-semibold text-rose-200/90"> · 사유: {revoke.reason}</span> : null}
-          </p>
+          <div className="mt-1.5 rounded-lg border border-rose-500/30 bg-rose-500/12 px-2.5 py-1.5 text-[12.5px] font-bold leading-relaxed text-rose-100">
+            <p>
+              승인 취소 · 포인트 회수 -{revoke.points}P
+              {revoke.reason ? <span className="font-semibold text-rose-200/90"> · 사유: {revoke.reason}</span> : null}
+            </p>
+            {revoke.actor ? (
+              <p className="mt-1 text-[10.5px] font-medium leading-relaxed text-rose-200/75">
+                🖊️ 승인 취소 · <span className="font-bold text-rose-50/90">{revoke.actor.nickname}</span>
+                {revoke.actor.username ? <span> (@{revoke.actor.username})</span> : null}
+                {revoke.actor.at ? <span> · {formatReviewTime(revoke.actor.at)}</span> : null}
+              </p>
+            ) : null}
+          </div>
         ) : post.body ? (
           <p className="mt-1 whitespace-pre-line text-[12px] leading-relaxed text-white/75">
             <CommentContent content={post.body} />

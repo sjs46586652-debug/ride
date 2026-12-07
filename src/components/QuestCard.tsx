@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Badge } from './ui';
 import { ChevronRightIcon } from './icons';
+import { ReviewActorLine } from './ReviewActorLine';
 import { QUEST_TYPE_ICON, QUEST_TYPE_LABEL, type Quest, type Submission } from '@/lib/types';
 import { ddayLabel, formatPoints } from '@/lib/utils';
 import { questPlace } from '@/lib/place';
@@ -109,9 +110,12 @@ export function QuestCard({
           </div>
 
           {rejected ? (
-            <p className="mt-2 line-clamp-1 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2 py-1 text-[10.5px] font-semibold text-rose-200">
-              반려 사유 · {submission?.reject_reason ?? '운영진 판단으로 반려되었습니다.'} — 눌러서 바로 재제출
-            </p>
+            <div className="mt-2 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2 py-1">
+              <p className="line-clamp-1 text-[10.5px] font-semibold text-rose-200">
+                반려 사유 · {submission?.reject_reason ?? '운영진 판단으로 반려되었습니다.'} — 눌러서 바로 재제출
+              </p>
+              {submission ? <ReviewActorLine submission={submission} tone="rose" showPreviousApprover={false} /> : null}
+            </div>
           ) : null}
         </div>
 

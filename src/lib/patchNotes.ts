@@ -7,7 +7,7 @@
  * 날짜는 'YYYY-MM-DD' 로 적고, 목록은 항상 최신순으로 정렬해 두세요.
  */
 
-export const APP_VERSION = '1.3.7';
+export const APP_VERSION = '1.3.8';
 
 export const APP_NAME = 'Team Yuja';
 
@@ -24,6 +24,20 @@ export interface PatchNoteEntry {
 
 /** 최신 버전이 맨 위 */
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.8',
+    date: '2026-12-07',
+    title: '승인·반려·승인 취소를 누가 언제 했는지 표시',
+    highlights: [
+      '🖊️ 승인·반려·승인 취소 내역의 사유 아래칸에 처리한 운영진의 닉네임 (@아이디)과 처리 시각이 함께 표시됩니다',
+      '🛡️ 관리자 검수 목록·상세·CSV에도 처리자와 처리 시각이 나옵니다 — 여러 운영진이 검수해도 누가 했는지 바로 확인',
+      '↩️ 활동 피드의 “승인 취소 · 포인트 회수” 카드 사유 아래에도 취소한 운영진과 시각이 표시됩니다',
+      '📋 마이페이지 제출 이력·퀘스트 목록·퀘스트 상세에서도 승인/반려/취소 처리자와 시각을 확인할 수 있습니다',
+      '🗄️ 승인 취소는 revoked_by·revoked_at 으로 따로 남겨, 승인한 사람과 취소한 사람을 구분합니다 (예전 취소 건도 자동 정리)',
+      '(DB) supabase/migration_v9_review_actor.sql — revoked_by·revoked_at 컬럼, approve/reject/revoke RPC, 피드 metadata',
+      '(캐시) 서비스 워커 캐시 v19 — 예전에 저장된 화면이 남아 있지 않도록 갱신',
+    ],
+  },
   {
     version: '1.3.7',
     date: '2026-12-07',

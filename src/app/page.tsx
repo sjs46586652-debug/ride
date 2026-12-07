@@ -10,6 +10,7 @@ import { BellIcon, ChevronRightIcon, CrownIcon, FeedIcon, MedalIcon, RouteIcon, 
 import { PatchNotesButton } from '@/components/PatchNotes';
 import { GuideButton } from '@/components/AppGuide';
 import { FeatureSearch } from '@/components/FeatureSearch';
+import { ReviewActorLine } from '@/components/ReviewActorLine';
 import { StreakBadge } from '@/components/StreakBadge';
 import { TitleBadge } from '@/components/TitleBadge';
 import { getSupabase, readableError } from '@/lib/supabase';
@@ -66,7 +67,9 @@ function Dashboard() {
         supabase.from('quests').select('*, stamp:stamps(*)').eq('is_public', true).order('sort_order', { ascending: true }),
         supabase
           .from('submissions')
-          .select('id, quest_id, status, reject_reason, created_at, quest:quests(id, title)')
+          .select(
+            'id, quest_id, status, reject_reason, created_at, reviewed_by, reviewed_at, revoked_by, revoked_at, quest:quests(id, title), reviewer:profiles!submissions_reviewed_by_fkey(id, nickname, username), revoker:profiles!submissions_revoked_by_fkey(id, nickname, username)'
+          )
           .eq('user_id', uid)
           .order('created_at', { ascending: false }),
         supabase
@@ -236,6 +239,7 @@ function Dashboard() {
               <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-rose-200/80">
                 사유 · {derived.rejected[0].reject_reason ?? '운영진 판단으로 반려되었습니다.'}
               </p>
+              <ReviewActorLine submission={derived.rejected[0]} tone="rose" showPreviousApprover={false} className="mt-0.5" />
             </div>
           </div>
           <Link
