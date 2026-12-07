@@ -93,7 +93,7 @@ export function PatchNotesModal({ open, onClose }: { open: boolean; onClose: () 
         role="dialog"
         aria-modal="true"
         aria-label="패치노트"
-        className="relative flex max-h-[88dvh] w-full max-w-lg animate-fade-up flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-charcoal-900 shadow-2xl sm:rounded-3xl"
+        className="relative flex max-h-[88dvh] w-full max-w-lg animate-fade-up flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-charcoal-900 pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-3xl sm:pb-0"
       >
         <div className="pointer-events-none absolute -left-20 -top-24 h-56 w-56 rounded-full bg-ember-500/15 blur-3xl" />
 
