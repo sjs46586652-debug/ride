@@ -7,7 +7,7 @@
  * 날짜는 'YYYY-MM-DD' 로 적고, 목록은 항상 최신순으로 정렬해 두세요.
  */
 
-export const APP_VERSION = '1.3.3';
+export const APP_VERSION = '1.3.4';
 
 export const APP_NAME = 'Team Yuja';
 
@@ -24,6 +24,19 @@ export interface PatchNoteEntry {
 
 /** 최신 버전이 맨 위 */
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.4',
+    date: '2026-12-07',
+    title: '포인트 회수 표시 · 댓글 가독성 · 아이폰 상단 상태바 수정',
+    highlights: [
+      '↩️ 승인 취소·포인트 회수를 피드에 그대로 표시 — “○○ 승인 취소 · 포인트 회수 (-1P)”로 글이 바뀌고 붉은 회수 배지가 붙어 점수가 사라진 걸 바로 알 수 있습니다',
+      '🔄 퀘스트 배점을 바꾸면 피드 글의 포인트 표기도 실제 지급 포인트로 다시 맞춰집니다',
+      '💬 댓글 가독성 개선 — 댓글 글씨를 키우고(14px) 닉네임은 밝은 앰버, 본문은 밝은 흰색으로 바꿔 어두운 화면에서도 잘 보입니다 (대댓글은 배경 박스로 구분)',
+      '📱 아이폰 홈 화면(PWA) 상단 상태바 겹침 해결 — 시계·배터리 아래로 헤더가 내려와 검색·알림·프로필 버튼을 누를 수 있습니다',
+      '🏷️ 남아 있던 옛 부제 “RIDE QUEST · STAMP TOUR” → “TEAM YUJA · STAMP TOUR” 정리',
+      '(DB) supabase/migration_v6_feed_revoke.sql — 회수 표시·배점 변경 피드 동기화',
+    ],
+  },
   {
     version: '1.3.3',
     date: '2026-12-06',

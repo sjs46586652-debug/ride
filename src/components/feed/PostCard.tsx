@@ -24,6 +24,27 @@ export interface MentionCandidate {
   equipped_title?: string | null;
 }
 
+export interface RevokeInfo {
+  /** 회수된 포인트 */
+  points: number;
+  /** 회수 사유 (없으면 빈 문자열) */
+  reason: string;
+}
+
+/**
+ * 승인 취소·포인트 회수로 바뀐 피드 글인지 확인합니다. (DB: revoke_submission)
+ * metadata.revoked / revoked_points / revoked_reason 를 읽습니다.
+ */
+export function readRevoke(metadata?: Record<string, unknown> | null): RevokeInfo | null {
+  if (!metadata) return null;
+  const flag = metadata.revoked;
+  if (!(flag === true || flag === 'true')) return null;
+  const raw = metadata.revoked_points;
+  const points = typeof raw === 'number' ? raw : Number(raw ?? 0);
+  const reason = typeof metadata.revoked_reason === 'string' ? metadata.revoked_reason.trim() : '';
+  return { points: Number.isFinite(points) ? points : 0, reason };
+}
+
 /** 댓글 내용에서 @닉네임 부분을 강조해서 보여줍니다. */
 function CommentContent({ content }: { content: string }) {
   const parts = content.split(/(@[가-힣A-Za-z0-9_]{2,20})/g);
@@ -80,6 +101,7 @@ export function PostCard({
   const canDelete = mine ? !post.is_auto || isAdmin : isAdmin;
   const meta = TYPE_META[post.type] ?? TYPE_META.manual;
   const author = post.profile;
+  const revoke = readRevoke(post.metadata);
 
   /** 대댓글은 부모 댓글 바로 아래에 들여쓰기해서 보여줍니다. */
   const threads = useMemo(() => {
@@ -139,25 +161,35 @@ export function PostCard({
   };
 
   const renderComment = (item: PostComment, isReply: boolean) => (
-    <div key={item.id} className={cn('flex items-start gap-2', isReply && 'ml-7 mt-1.5')}>
-      {isReply ? <span className="mt-2 text-[10px] text-steel/70">↳</span> : null}
+    <div
+      key={item.id}
+      className={cn(
+        'flex items-start gap-2',
+        isReply &&
+          'ml-6 rounded-xl border-l-2 border-ember-500/60 bg-amber-300/[0.07] px-2.5 py-1.5'
+      )}
+    >
       <Link href={`/members/${item.user_id}`} className="mt-0.5 shrink-0">
-        <Avatar nickname={item.profile?.nickname ?? '라이더'} src={item.profile?.avatar_url} size={isReply ? 20 : 24} zoomable={false} />
+        <Avatar nickname={item.profile?.nickname ?? '라이더'} src={item.profile?.avatar_url} size={isReply ? 22 : 26} zoomable={false} />
       </Link>
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] leading-relaxed text-white/80">
-          <Link href={`/members/${item.user_id}`} className="mr-1 font-bold text-white">
+        <p className="text-[14px] leading-[1.65] text-[#F5F5F7]">
+          {isReply ? <span className="mr-1 text-[13px] font-bold text-ember-300">↳</span> : null}
+          <Link
+            href={`/members/${item.user_id}`}
+            className={cn('mr-1.5 text-[14px] font-extrabold', isReply ? 'text-ember-300' : 'text-amber-300')}
+          >
             {item.profile?.nickname ?? '라이더'}
           </Link>
-          <TitleBadge title={item.profile?.equipped_title} className="mr-1 !text-[8.5px]" />
+          <TitleBadge title={item.profile?.equipped_title} className="mr-1 !text-[9.5px]" />
           <CommentContent content={item.content} />
         </p>
-        <div className="mt-0.5 flex items-center gap-2">
-          <p className="text-[9px] text-steel">{timeAgo(item.created_at)}</p>
+        <div className="mt-1 flex items-center gap-2.5">
+          <p className="text-[11px] text-steel/90">{timeAgo(item.created_at)}</p>
           <button
             type="button"
             onClick={() => startReply(item)}
-            className="text-[9px] font-bold text-steel hover:text-ember-300"
+            className="text-[11px] font-bold text-ember-300/90 hover:text-ember-200"
           >
             답글
           </button>
@@ -177,7 +209,7 @@ export function PostCard({
           className="rounded p-1 text-steel/70 hover:text-white"
           aria-label="댓글 신고"
         >
-          <FlagIcon className="h-3 w-3" />
+          <FlagIcon className="h-3.5 w-3.5" />
         </button>
         {item.user_id === meId || isAdmin ? (
           <button
@@ -186,7 +218,7 @@ export function PostCard({
             className="rounded p-1 text-steel/70 hover:text-rose-300"
             aria-label="댓글 삭제"
           >
-            <XIcon className="h-3 w-3" />
+            <XIcon className="h-3.5 w-3.5" />
           </button>
         ) : null}
       </div>
@@ -194,7 +226,10 @@ export function PostCard({
   );
 
   return (
-    <article id={`post-${post.id}`} className="card scroll-mt-20 overflow-hidden">
+    <article
+      id={`post-${post.id}`}
+      className={cn('card scroll-mt-20 overflow-hidden', revoke && 'border-rose-500/35 bg-rose-500/[0.05]')}
+    >
       <div className="flex items-start gap-3 px-4 pt-3.5">
         <Link href={`/members/${post.user_id}`} className="shrink-0">
           <Avatar nickname={author?.nickname ?? '라이더'} src={author?.avatar_url} size={38} zoomable={false} />
@@ -205,7 +240,13 @@ export function PostCard({
               {author?.nickname ?? '탈퇴한 라이더'}
             </Link>
             <TitleBadge title={author?.equipped_title} />
-            <Badge tone={meta.tone}>{meta.label}</Badge>
+            {revoke ? (
+              <Badge tone="red" className="!border-rose-400/50 !bg-rose-500/20 !text-rose-100">
+                ↩️ 회수 -{revoke.points}P
+              </Badge>
+            ) : (
+              <Badge tone={meta.tone}>{meta.label}</Badge>
+            )}
             {post.is_hidden ? <Badge tone="red">숨김</Badge> : null}
           </p>
           <p className="mt-0.5 truncate text-[10px] text-steel">
@@ -244,11 +285,21 @@ export function PostCard({
       </div>
 
       <div className="px-4 pb-1 pt-2.5">
-        <p className="flex items-center gap-1.5 text-[13px] font-bold text-white">
+        <p
+          className={cn(
+            'flex items-center gap-1.5 text-[13px] font-bold',
+            revoke ? 'text-rose-100' : 'text-white'
+          )}
+        >
           {post.badge ? <span className="text-[15px]">{post.badge}</span> : null}
           {post.title}
         </p>
-        {post.body ? (
+        {revoke ? (
+          <p className="mt-1.5 rounded-lg border border-rose-500/30 bg-rose-500/12 px-2.5 py-1.5 text-[12.5px] font-bold leading-relaxed text-rose-100">
+            승인 취소 · 포인트 회수 -{revoke.points}P
+            {revoke.reason ? <span className="font-semibold text-rose-200/90"> · 사유: {revoke.reason}</span> : null}
+          </p>
+        ) : post.body ? (
           <p className="mt-1 whitespace-pre-line text-[12px] leading-relaxed text-white/75">
             <CommentContent content={post.body} />
           </p>
@@ -295,12 +346,12 @@ export function PostCard({
       </div>
 
       {comments.length > 0 ? (
-        <div className="space-y-2 border-t border-white/[0.05] px-4 py-3">
+        <div className="space-y-2.5 border-t border-white/[0.06] bg-black/15 px-4 py-3">
           {!expanded && totalRows > 2 ? (
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="text-[10.5px] font-semibold text-steel hover:text-white"
+              className="text-[12px] font-bold text-steel hover:text-white"
             >
               댓글 {totalRows - 2}개 더 보기
             </button>
@@ -317,7 +368,7 @@ export function PostCard({
       <div className="border-t border-white/[0.05] px-3 py-2.5">
         {replyTo ? (
           <div className="mb-1.5 flex items-center justify-between rounded-lg bg-ember-500/10 px-2 py-1">
-            <span className="truncate text-[10px] font-bold text-ember-200">
+            <span className="truncate text-[11.5px] font-bold text-ember-200">
               @{replyTo.nickname} 님에게 답글 남기는 중
             </span>
             <button
@@ -340,7 +391,7 @@ export function PostCard({
                 key={member.id}
                 type="button"
                 onClick={() => applyMention(member)}
-                className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-white/80 hover:border-ember-500/40 hover:text-ember-200"
+                className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-bold text-white/80 hover:border-ember-500/40 hover:text-ember-200"
               >
                 @{member.nickname}
               </button>
@@ -351,7 +402,7 @@ export function PostCard({
         <div className="flex items-center gap-2">
           <input
             ref={inputRef}
-            className="input-sm flex-1 text-[12px]"
+            className="input-sm flex-1 text-[13.5px]"
             value={comment}
             onChange={(event) => setComment(event.target.value)}
             onKeyDown={(event) => {

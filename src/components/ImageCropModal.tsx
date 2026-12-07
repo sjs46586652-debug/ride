@@ -143,7 +143,7 @@ export function ImageCropModal({
       : 'aspect-[4/3] w-[min(82vw,310px)] max-h-full';
 
   const modal = (
-    <div className="fixed inset-0 z-[9999] flex h-[100dvh] w-screen flex-col justify-between overflow-hidden bg-black px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4">
+    <div className="fixed inset-0 z-[9999] flex h-[100dvh] w-screen flex-col justify-between overflow-hidden bg-black px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-[max(16px,env(safe-area-inset-top))]">
       <div className="flex shrink-0 items-center justify-between">
         <div>
           <p className="text-sm font-extrabold text-white">{title}</p>

@@ -102,6 +102,10 @@ input[type='number']::-webkit-inner-spin-button {
   .safe-bottom {
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
   }
+  /* 아이폰 PWA(홈 화면에 추가)·노치 기기: 상태바(시계·배터리) 아래로 헤더를 내립니다 */
+  .safe-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {

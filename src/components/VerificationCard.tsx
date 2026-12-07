@@ -128,7 +128,7 @@ export async function renderVerificationCard(data: VerificationCardData): Promis
   ctx.fillText('TEAM YUJA', 248, 166);
   ctx.fillStyle = 'rgba(251,146,60,0.95)';
   ctx.font = '800 26px system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
-  ctx.fillText('RIDE QUEST · STAMP TOUR', 250, 210);
+  ctx.fillText('TEAM YUJA · STAMP TOUR', 250, 210);
 
   // MISSION CLEAR
   ctx.fillStyle = '#FB923C';

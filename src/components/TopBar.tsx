@@ -38,7 +38,7 @@ export function TopBar() {
   if (pathname.startsWith('/auth')) return null;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-charcoal-950/80 backdrop-blur-xl">
+    <header className="safe-top sticky top-0 z-40 border-b border-white/[0.06] bg-charcoal-950/80 backdrop-blur-xl">
       <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
         <Link href="/" className="flex items-center gap-2.5">
           <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-white/15">
@@ -48,7 +48,7 @@ export function TopBar() {
           <span className="flex flex-col leading-none">
             <span className="text-[13px] font-extrabold tracking-[0.16em] text-white">TEAM YUJA</span>
             <span className="mt-0.5 text-[9px] font-semibold tracking-[0.22em] text-ember-500/80">
-              RIDE QUEST · STAMP TOUR
+              TEAM YUJA · STAMP TOUR
             </span>
           </span>
         </Link>
