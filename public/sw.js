@@ -1,5 +1,5 @@
-/* RIDE QUEST Service Worker — 앱 셸 캐시 + 오프라인 폴백 */
-const VERSION = 'team-yuja-v13';
+/* Team Yuja Service Worker — 앱 셸 캐시 + 오프라인 폴백 */
+const VERSION = 'team-yuja-v14';
 const SHELL = [
   '/',
   '/quests',
@@ -94,7 +94,7 @@ self.addEventListener('push', (event) => {
     payload = { body: event.data.text() };
   }
   event.waitUntil(
-    self.registration.showNotification(payload.title || 'RIDE QUEST', {
+    self.registration.showNotification(payload.title || 'Team Yuja', {
       body: payload.body || '',
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-32.png',
