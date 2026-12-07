@@ -438,6 +438,12 @@ export interface CompletedMission {
   quest_title: string;
   points_earned: number;
   completed_at: string;
+  /** v1.3.7 · 인증 사진(비공개 버킷 경로) · 메모 · 좋아요/댓글 */
+  image_path?: string | null;
+  memo?: string | null;
+  like_count?: number;
+  comment_count?: number;
+  liked_by_me?: boolean;
 }
 
 export const TIER_LABEL: Record<AchievementTier, string> = {

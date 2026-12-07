@@ -7,6 +7,7 @@ import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { Avatar, Badge, EmptyState, ScreenLoader, SectionHeader } from '@/components/ui';
 import { ChevronLeftIcon, LockIcon, ShieldIcon } from '@/components/icons';
+import { MissionPhotoAccordion } from '@/components/MissionPhotoAccordion';
 import { getSupabase, readableError } from '@/lib/supabase';
 import {
   ROLE_LABEL,
@@ -15,8 +16,9 @@ import {
   TIER_TONE,
   type MemberProfileResult,
   type CompletedMission,
+  type UserRole,
 } from '@/lib/types';
-import { formatDate, formatDateTime, formatNumber, formatPoints, isAdmin } from '@/lib/utils';
+import { formatDate, formatNumber, formatPoints, isAdmin } from '@/lib/utils';
 import { TitleBadge } from '@/components/TitleBadge';
 import { StreakBadge } from '@/components/StreakBadge';
 
@@ -35,6 +37,7 @@ function MemberProfile() {
   const [data, setData] = useState<MemberProfileResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [openMissionId, setOpenMissionId] = useState<string | null>(null);
 
   const memberId = params?.id;
   const isMe = memberId === me?.id;
@@ -60,6 +63,19 @@ function MemberProfile() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 댓글 알림 링크(/members/{id}?mission={submission_id})로 들어오면 그 미션을 펼칩니다.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const target = new URLSearchParams(window.location.search).get('mission');
+    if (target) setOpenMissionId(target);
+  }, []);
+
+  useEffect(() => {
+    if (loading || !openMissionId || typeof window === 'undefined') return;
+    const element = document.getElementById(`mission-${openMissionId}`);
+    if (element) element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [loading, openMissionId]);
 
   if (loading) return <ScreenLoader label="프로필 불러오는 중…" />;
 
@@ -177,6 +193,9 @@ function MemberProfile() {
             personName={isMe ? '내' : person.nickname}
             missions={data.completed_missions}
             viewerIsSelf={Boolean(isMe)}
+            meId={me?.id ?? ''}
+            meRole={me?.role ?? 'member'}
+            openMissionId={openMissionId}
           />
 
           <section>
@@ -252,10 +271,16 @@ function MissionHistorySection({
   personName,
   missions,
   viewerIsSelf,
+  meId,
+  meRole,
+  openMissionId,
 }: {
   personName: string;
   missions?: CompletedMission[];
   viewerIsSelf: boolean;
+  meId: string;
+  meRole: UserRole;
+  openMissionId: string | null;
 }) {
   const list = missions ?? [];
   const total = list.reduce((sum, mission) => sum + Number(mission.points_earned ?? 0), 0);
@@ -267,7 +292,7 @@ function MissionHistorySection({
         subtitle={
           missions === undefined
             ? '미션 내역을 준비 중입니다'
-            : `${list.length}건 · 합계 ${formatPoints(total)}`
+            : `${list.length}건 · 합계 ${formatPoints(total)} · 미션을 누르면 인증 사진이 열립니다`
         }
         action={
           viewerIsSelf ? (
@@ -289,24 +314,14 @@ function MissionHistorySection({
       ) : (
         <div className="card divide-y divide-white/[0.05] overflow-hidden p-0">
           {list.map((mission) => (
-            <Link
+            <MissionPhotoAccordion
               key={mission.submission_id}
-              href={`/quests/${mission.quest_id}`}
-              className="flex items-center gap-3 px-3.5 py-3 transition hover:bg-white/[0.03]"
-            >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-base">
-                ✅
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[12.5px] font-bold text-white">{mission.quest_title}</p>
-                <p className="mt-0.5 text-[10.5px] text-steel">
-                  {formatDateTime(mission.completed_at)} 완료
-                </p>
-              </div>
-              <span className="shrink-0 rounded-full border border-ember-500/25 bg-ember-500/10 px-2 py-0.5 text-[11.5px] font-extrabold text-ember-300">
-                +{formatNumber(mission.points_earned ?? 0)}P
-              </span>
-            </Link>
+              mission={mission}
+              viewerIsSelf={viewerIsSelf}
+              meId={meId}
+              meRole={meRole}
+              defaultOpen={openMissionId === mission.submission_id}
+            />
           ))}
         </div>
       )}
