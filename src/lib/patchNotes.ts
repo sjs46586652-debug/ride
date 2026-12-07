@@ -7,7 +7,7 @@
  * 날짜는 'YYYY-MM-DD' 로 적고, 목록은 항상 최신순으로 정렬해 두세요.
  */
 
-export const APP_VERSION = '1.3.8';
+export const APP_VERSION = '1.3.9';
 
 export const APP_NAME = 'Team Yuja';
 
@@ -24,6 +24,20 @@ export interface PatchNoteEntry {
 
 /** 최신 버전이 맨 위 */
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.9',
+    date: '2026-12-07',
+    title: '미션 지도 검색어 정리 · 내 위치에서 거리 표시',
+    highlights: [
+      '🧭 미션 지도 버튼이 이제 핵심 장소명만 검색합니다 — “천왕봉 등반하기”는 “천왕봉”, “슬도 등대와 사진찍기”는 “슬도 등대”로 카카오맵·네이버지도가 열립니다',
+      '📍 퀘스트 목록 카드와 퀘스트 상세 지도 영역에 내 위치에서 미션 장소까지의 거리가 표시됩니다 (1km 미만은 m, 그 이상은 0.1km 단위)',
+      '🔀 퀘스트 정렬에 “가까운 순”을 추가했습니다 — 지금 있는 곳에서 가까운 미션부터 볼 수 있습니다',
+      '🗺️ 영남권 미션 125곳의 실제 좌표와 지도 검색용 장소명을 DB에 정리했습니다 (고정 장소가 없는 미션은 거리 표시 제외)',
+      '🔒 위치 권한을 허용하지 않아도 앱은 그대로 동작합니다 — 거리만 표시되지 않습니다',
+      '(DB) supabase/migration_v10_quest_coords.sql — quests.place · lat · lng, 127개 장소명/좌표 정리',
+      '(캐시) 서비스 워커 캐시 v20 — 예전에 저장된 화면이 남아 있지 않도록 갱신',
+    ],
+  },
   {
     version: '1.3.8',
     date: '2026-12-07',

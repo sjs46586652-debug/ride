@@ -10,6 +10,7 @@ import {
   questSearchQuery,
 } from '@/lib/place';
 import type { Quest } from '@/lib/types';
+import { DistanceBadge } from './GeoProvider';
 
 /**
  * 퀘스트 목적지 + 카카오맵/네이버지도 길찾기 버튼.
@@ -41,6 +42,7 @@ export function QuestMapLinks({ quest }: { quest: Quest }) {
               ? PLACE_SOURCE_LABEL[place.source]
               : '퀘스트 이름으로 지도에서 검색합니다'}
           </p>
+          <DistanceBadge quest={quest} prefix="📍 내 위치에서" className="mt-1.5 text-[10.5px]" />
         </div>
         <button
           type="button"

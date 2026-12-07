@@ -83,6 +83,12 @@ export interface Quest {
   sub_region?: string | null;
   theme?: string | null;
   location_name?: string | null;
+  /** v1.3.9 · 지도 검색용 장소명 (행동 서술 제거) */
+  place?: string | null;
+  /** v1.3.9 · 미션 장소 위도 — 없으면 거리 표시 안 함 */
+  lat?: number | null;
+  /** v1.3.9 · 미션 장소 경도 */
+  lng?: number | null;
   sort_order: number;
   starts_at: string | null;
   ends_at: string | null;

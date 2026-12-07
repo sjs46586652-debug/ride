@@ -7,6 +7,7 @@ import { ReviewActorLine } from './ReviewActorLine';
 import { QUEST_TYPE_ICON, QUEST_TYPE_LABEL, type Quest, type Submission } from '@/lib/types';
 import { ddayLabel, formatPoints } from '@/lib/utils';
 import { questPlace } from '@/lib/place';
+import { DistanceBadge } from './GeoProvider';
 
 export function QuestCard({
   quest,
@@ -94,9 +95,10 @@ export function QuestCard({
             ) : null}
             {place ? (
               <span className="max-w-[13rem] truncate rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-white/70">
-                📍 {place.name}
+                🗺️ {place.name}
               </span>
             ) : null}
+            <DistanceBadge quest={quest} />
             {quest.stamp ? (
               <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-steel">
                 스탬프 · {quest.stamp.name}

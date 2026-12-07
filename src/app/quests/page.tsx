@@ -8,11 +8,13 @@ import { QuestCard } from '@/components/QuestCard';
 import { getSupabase, readableError } from '@/lib/supabase';
 import { QUEST_THEMES, type Quest, type QuestType, type Season, type Submission } from '@/lib/types';
 import { questPlace } from '@/lib/place';
+import { distanceToQuest } from '@/lib/geo';
+import { useGeo } from '@/components/GeoProvider';
 import { percent } from '@/lib/utils';
 
 type TypeFilter = 'all' | QuestType;
 type StatusFilter = 'all' | 'todo' | 'pending' | 'approved' | 'rejected';
-type SortKey = 'default' | 'deadline' | 'points';
+type SortKey = 'default' | 'near' | 'deadline' | 'points';
 
 const TYPE_FILTERS: Array<{ value: TypeFilter; label: string }> = [
   { value: 'all', label: '전체' },
@@ -48,6 +50,7 @@ export default function QuestsPage() {
 
 function QuestList() {
   const { profile } = useAuth();
+  const { coords, request: requestLocation, status: geoStatus } = useGeo();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [season, setSeason] = useState<Season | null>(null);
@@ -203,6 +206,16 @@ function QuestList() {
         matchesSearch(quest) &&
         matchesStatus(quest)
     );
+    if (sortKey === 'near') {
+      return [...list].sort((a, b) => {
+        const da = distanceToQuest(coords, a);
+        const db = distanceToQuest(coords, b);
+        if (da === null && db === null) return a.sort_order - b.sort_order;
+        if (da === null) return 1;
+        if (db === null) return -1;
+        return da - db || a.sort_order - b.sort_order;
+      });
+    }
     if (sortKey === 'points') {
       return [...list].sort((a, b) => b.points - a.points || a.sort_order - b.sort_order);
     }
@@ -214,7 +227,7 @@ function QuestList() {
       });
     }
     return list;
-  }, [quests, typeFilter, regionFilter, subRegionFilter, themeFilter, matchesSearch, matchesStatus, sortKey]);
+  }, [quests, typeFilter, regionFilter, subRegionFilter, themeFilter, matchesSearch, matchesStatus, sortKey, coords]);
 
   /** 필터와 무관한 내 시즌 진행률 */
   const seasonProgress = useMemo(() => {
@@ -493,10 +506,23 @@ function QuestList() {
             aria-label="퀘스트 정렬"
           >
             <option value="default">기본 순서</option>
+            <option value="near">📍 가까운 순</option>
             <option value="deadline">마감 임박순</option>
             <option value="points">포인트 높은순</option>
           </select>
         </div>
+
+        {sortKey === 'near' && !coords ? (
+          <button
+            type="button"
+            onClick={requestLocation}
+            className="w-full rounded-lg border border-ember-500/20 bg-ember-500/[0.06] px-3 py-2 text-left text-[10.5px] leading-relaxed text-ember-200/90"
+          >
+            {geoStatus === 'denied' || geoStatus === 'unavailable'
+              ? '📍 위치 권한이 꺼져 있어 거리를 표시할 수 없습니다 — 눌러서 다시 허용해 주세요'
+              : '📍 내 위치를 확인하는 중…'}
+          </button>
+        ) : null}
       </div>
 
       <Group title="진행 중" subtitle="지금 바로 참여할 수 있어요" quests={groups.active} progressByQuest={progressByQuest} />
