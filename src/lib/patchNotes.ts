@@ -7,7 +7,7 @@
  * 날짜는 'YYYY-MM-DD' 로 적고, 목록은 항상 최신순으로 정렬해 두세요.
  */
 
-export const APP_VERSION = '1.3.4';
+export const APP_VERSION = '1.3.5';
 
 export const APP_NAME = 'Team Yuja';
 
@@ -24,6 +24,17 @@ export interface PatchNoteEntry {
 
 /** 최신 버전이 맨 위 */
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.5',
+    date: '2026-12-07',
+    title: '마이페이지·회원가입 바이크 제조사 / 기종 분리 입력',
+    highlights: [
+      '🏍️ 바이크 입력이 두 칸으로 — 회원가입과 마이페이지 프로필 수정에서 제조사와 기종을 따로 입력합니다',
+      '⚡ 제조사 빠른 선택 칩 — 혼다 · 야마하 · 스즈키 · 가와사키 · BMW · 두카티 · 트라이엄프 · 할리데이비슨 · KTM · 베스파, 목록에 없으면 직접 입력',
+      '💾 저장은 그대로 profiles.bike_model 한 칸 — “스즈키 / 하야부사” 형식으로 통일 (둘 중 하나만 입력하면 있는 값만 저장)',
+      '🔁 예전에 “YAMAHA R3”, “혼다 CB500X”처럼 한 칸으로 저장된 값도 수정 화면에서 브랜드와 기종으로 자동으로 나눠 채워집니다 (나눌 수 없으면 기종 칸에 그대로 보존)',
+    ],
+  },
   {
     version: '1.3.4',
     date: '2026-12-07',

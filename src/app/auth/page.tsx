@@ -3,6 +3,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
+import { BikeModelFields } from '@/components/BikeModelFields';
+import { joinBikeModel } from '@/lib/bikeModel';
 import { Alert, ScreenLoader, SetupNotice } from '@/components/ui';
 import { CheckIcon, LogOutIcon, RefreshIcon } from '@/components/icons';
 import {
@@ -217,7 +219,8 @@ function SignupForm({ onDone }: { onDone: () => void }) {
   const { refreshProfile } = useAuth();
   const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
-  const [bikeModel, setBikeModel] = useState('');
+  const [bikeMake, setBikeMake] = useState('');
+  const [bikeModelName, setBikeModelName] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -237,8 +240,9 @@ function SignupForm({ onDone }: { onDone: () => void }) {
       setError('닉네임은 2~20자로 입력해 주세요.');
       return;
     }
-    if (!bikeModel.trim()) {
-      setError('오토바이 기종을 입력해 주세요. (예: 혼다 CB500X)');
+    const bikeModel = joinBikeModel(bikeMake, bikeModelName);
+    if (!bikeModel) {
+      setError('오토바이 제조사나 기종을 입력해 주세요. (예: 스즈키 / 하야부사)');
       return;
     }
     if (password.length < 6) {
@@ -267,7 +271,7 @@ function SignupForm({ onDone }: { onDone: () => void }) {
         email: usernameToEmail(id),
         password,
         options: {
-          data: { username: id, nickname: nickname.trim(), bike_model: bikeModel.trim() },
+          data: { username: id, nickname: nickname.trim(), bike_model: bikeModel },
         },
       });
       if (signUpError) throw signUpError;
@@ -333,15 +337,14 @@ function SignupForm({ onDone }: { onDone: () => void }) {
       </div>
 
       <div>
-        <label className="label" htmlFor="signup-bike">오토바이 기종</label>
-        <input
-          id="signup-bike"
-          className="input"
-          value={bikeModel}
-          onChange={(event) => setBikeModel(event.target.value)}
-          placeholder="혼다 CB500X"
-          maxLength={40}
-          required
+        <p className="mb-1 text-[12px] font-semibold tracking-wide text-steel">오토바이</p>
+        <BikeModelFields
+          idPrefix="signup-bike"
+          make={bikeMake}
+          model={bikeModelName}
+          onChangeMake={setBikeMake}
+          onChangeModel={setBikeModelName}
+          hint="제조사는 칩을 눌러 고르거나 직접 입력하세요. 저장하면 “제조사 / 기종” 형태로 랭킹·도감에 표시됩니다."
         />
       </div>
 

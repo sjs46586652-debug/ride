@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { ImageCropModal } from '@/components/ImageCropModal';
+import { BikeModelFields } from '@/components/BikeModelFields';
+import { joinBikeModel, splitBikeModel } from '@/lib/bikeModel';
 import { TitleBadge } from '@/components/TitleBadge';
 import { ImageViewer } from '@/components/ImageViewer';
 import { FeedbackBox } from '@/components/FeedbackBox';
@@ -95,7 +97,8 @@ function MyPageInner() {
   const [pushPermission, setPushPermission] = useState<WebPushPermission>('default');
 
   const [nickname, setNickname] = useState('');
-  const [bikeModel, setBikeModel] = useState('');
+  const [bikeMake, setBikeMake] = useState('');
+  const [bikeModelName, setBikeModelName] = useState('');
   const [isPublic, setIsPublic] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -216,7 +219,9 @@ function MyPageInner() {
 
   useEffect(() => {
     setNickname(profile?.nickname ?? '');
-    setBikeModel(profile?.bike_model ?? '');
+    const parts = splitBikeModel(profile?.bike_model);
+    setBikeMake(parts.make);
+    setBikeModelName(parts.model);
     setIsPublic(profile?.is_profile_public ?? true);
     setEquippedTitle(profile?.equipped_title ?? null);
   }, [profile?.nickname, profile?.bike_model, profile?.is_profile_public, profile?.equipped_title]);
@@ -277,12 +282,13 @@ function MyPageInner() {
     setError(null);
     setNotice(null);
     try {
+      const bikeModel = joinBikeModel(bikeMake, bikeModelName);
       const supabase = getSupabase();
       const { error: updateError } = await supabase
         .from('profiles')
         .update({
           nickname: nickname.trim(),
-          bike_model: bikeModel.trim() || null,
+          bike_model: bikeModel,
           is_profile_public: isPublic,
         })
         .eq('id', profile.id);
@@ -292,7 +298,7 @@ function MyPageInner() {
         if (`${updateError.message ?? ''}`.includes('is_profile_public') || updateError.code === 'PGRST204') {
           const { error: retryError } = await supabase
             .from('profiles')
-            .update({ nickname: nickname.trim(), bike_model: bikeModel.trim() || null })
+            .update({ nickname: nickname.trim(), bike_model: bikeModel })
             .eq('id', profile.id);
           if (retryError) throw retryError;
           await refreshProfile();
@@ -522,14 +528,13 @@ function MyPageInner() {
             />
           </div>
           <div>
-            <label className="label" htmlFor="mypage-bike">오토바이 기종</label>
-            <input
-              id="mypage-bike"
-              className="input"
-              value={bikeModel}
-              onChange={(event) => setBikeModel(event.target.value)}
-              placeholder="예: 야마하 MT-07"
-              maxLength={40}
+            <BikeModelFields
+              idPrefix="mypage-bike"
+              make={bikeMake}
+              model={bikeModelName}
+              onChangeMake={setBikeMake}
+              onChangeModel={setBikeModelName}
+              hint="제조사를 바꾸거나 기종을 고쳐 저장하면 “제조사 / 기종” 형태로 다시 저장됩니다."
             />
           </div>
 
