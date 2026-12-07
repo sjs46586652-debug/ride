@@ -404,6 +404,7 @@ function MyPageInner() {
     spotlight === id ? 'ring-2 ring-ember-500/60 ring-offset-2 ring-offset-charcoal-950' : '';
   const ARRIVED_LABEL: Record<string, string> = {
     profile: '내 프로필 · 프로필 수정',
+    titles: '칭호 장착',
     push: '푸시 알림 설정',
     notifications: '알림 목록',
     submissions: '내 제출 내역',
@@ -566,6 +567,74 @@ function MyPageInner() {
             {saving ? '저장 중…' : '저장'}
           </button>
         </div>
+      </section>
+
+      {/* 칭호 장착 (v1.2.0 · 9번) */}
+      <section id="titles" className={`card-pad scroll-mt-20 transition ${spot('titles')}`}>
+        <SectionHeader
+          title="🏷️ 칭호 장착"
+          subtitle="업적·기본 칭호 하나를 닉네임 옆에 붙일 수 있어요"
+          action={<TitleBadge title={equippedTitle} tone="gold" />}
+        />
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => void equipTitle(null)}
+            disabled={Boolean(titleBusy)}
+            aria-pressed={!equippedTitle}
+            className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+              !equippedTitle
+                ? 'border-white/25 bg-white/[0.08] text-white'
+                : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+            }`}
+          >
+            {titleBusy === 'none' ? '해제 중…' : '칭호 없음'}
+          </button>
+          {(availableTitles.length > 0
+            ? availableTitles.map((item) => ({
+                title: item.title,
+                icon: item.icon ?? '',
+                isAchievement: item.source === 'achievement',
+              }))
+            : DEFAULT_TITLES.map((title) => ({ title, icon: '', isAchievement: false }))
+          ).map((item) => {
+            const active = equippedTitle === item.title;
+            const busy = titleBusy === item.title;
+            return (
+              <button
+                key={`${item.isAchievement ? 'a' : 'd'}-${item.title}`}
+                type="button"
+                onClick={() => void equipTitle(item.title)}
+                disabled={Boolean(titleBusy)}
+                aria-pressed={active}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                  active
+                    ? 'border-amber-400/45 bg-amber-400/15 text-amber-200'
+                    : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+                }`}
+              >
+                {item.icon ? `${item.icon} ` : ''}
+                {busy ? '저장 중…' : item.title}
+                {item.isAchievement ? ' 🏅' : ''}
+                {active ? ' ✓' : ''}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[10.5px] leading-relaxed text-steel">
+          {availableTitles.length > 0 ? (
+            <>
+              기본 칭호 {availableTitles.filter((item) => item.source !== 'achievement').length}개 ·{' '}
+              업적 칭호 {availableTitles.filter((item) => item.source === 'achievement').length}개를 고를 수 있어요. 업적 칭호는
+              <Link href="/achievements" className="mx-0.5 font-bold text-ember-300 hover:text-ember-200">
+                내 업적
+              </Link>
+              에서 달성할 수 있습니다.
+            </>
+          ) : (
+            '업적 칭호는 내 업적에서 달성할 수 있어요. 칭호를 고르면 홈 · 랭킹 · 피드의 닉네임 옆에 표시됩니다.'
+          )}
+        </p>
       </section>
 
       {/* 알림 설정 (v1.3.0 · 11번) */}
