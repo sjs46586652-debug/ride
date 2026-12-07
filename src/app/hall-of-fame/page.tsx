@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { RequireAuth } from '@/components/RequireAuth';
 import { useAuth } from '@/components/AuthProvider';
 import { Avatar, Badge, EmptyState, ScreenLoader, SectionHeader } from '@/components/ui';
+import { TitleBadge } from '@/components/TitleBadge';
 import { ChevronLeftIcon, CrownIcon, ShieldIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
 import {
@@ -34,6 +35,7 @@ type Tab = 'all' | HallCategory;
 function HallOfFame() {
   const { profile } = useAuth();
   const [entries, setEntries] = useState<HallOfFameEntry[]>([]);
+  const [titles, setTitles] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('all');
@@ -50,6 +52,19 @@ function HallOfFame() {
         .order('rank_no', { ascending: true });
       if (rpcError) throw rpcError;
       setEntries((data ?? []) as HallOfFameEntry[]);
+
+      // v1.3.6 · 현재 장착 중인 칭호를 명예의 전당에도 보여줍니다 (기록은 스냅샷, 칭호는 지금 값)
+      const ids = [...new Set(((data ?? []) as HallOfFameEntry[]).map((item) => item.user_id).filter((id): id is string => Boolean(id)))];
+      if (ids.length > 0) {
+        const { data: titleRows } = await supabase.from('profiles').select('id, equipped_title').in('id', ids);
+        const map: Record<string, string | null> = {};
+        for (const row of (titleRows ?? []) as Array<{ id: string; equipped_title: string | null }>) {
+          map[row.id] = row.equipped_title;
+        }
+        setTitles(map);
+      } else {
+        setTitles({});
+      }
       setError(null);
     } catch (err) {
       const message = readableError(err);
@@ -191,6 +206,7 @@ function HallOfFame() {
                       <p className="mt-1.5 w-full truncate text-[12px] font-extrabold text-white">
                         {row.nickname_snapshot}
                       </p>
+                      <TitleBadge title={row.user_id ? titles[row.user_id] : null} className="mt-0.5" />
                       <p className="w-full truncate text-[9.5px] text-steel">{row.title}</p>
                       <p className={`mt-1 text-[13px] font-extrabold ${isFirst ? 'text-amber-300' : 'text-white/90'}`}>
                         {formatNumber(row.points)}P
@@ -212,6 +228,7 @@ function HallOfFame() {
                     <Avatar nickname={row.name} src={row.avatar} size={32} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[12.5px] font-bold text-white">{row.name}</p>
+                      <TitleBadge title={row.key.startsWith('snapshot:') ? null : titles[row.key]} className="mt-0.5" />
                       <p className="text-[10px] text-steel">
                         최근 {row.latest} · 우승 {row.firsts}회
                       </p>
@@ -275,6 +292,7 @@ function HallOfFame() {
                           <div className="min-w-0 flex-1">
                             <p className="flex items-center gap-1.5 truncate text-[12px] font-bold text-white">
                               {item.nickname_snapshot}
+                              {item.user_id ? <TitleBadge title={titles[item.user_id]} className="!text-[8.5px]" /> : null}
                               <span className="text-[9.5px] font-semibold text-steel">{item.rank_no}위</span>
                               {!item.user_id ? (
                                 <span className="rounded-full border border-white/10 px-1.5 text-[8.5px] text-steel">

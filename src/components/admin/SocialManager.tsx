@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Avatar, Badge, EmptyState, SectionHeader } from '@/components/ui';
+import { TitleBadge } from '@/components/TitleBadge';
 import { getSupabase, readableError } from '@/lib/supabase';
 import type { ActivityPost, ContentReport, PostComment } from '@/lib/types';
 import { formatDateTime, timeAgo } from '@/lib/utils';
@@ -43,12 +44,12 @@ export function SocialManager() {
           .limit(100),
         supabase
           .from('activity_posts')
-          .select('*, profile:profiles!activity_posts_user_id_fkey(id, nickname, avatar_url, bike_model)')
+          .select('*, profile:profiles!activity_posts_user_id_fkey(id, nickname, avatar_url, bike_model, equipped_title)')
           .order('created_at', { ascending: false })
           .limit(60),
         supabase
           .from('post_comments')
-          .select('*, profile:profiles!post_comments_user_id_fkey(id, nickname, avatar_url), post:activity_posts(id, title)')
+          .select('*, profile:profiles!post_comments_user_id_fkey(id, nickname, avatar_url, equipped_title), post:activity_posts(id, title)')
           .order('created_at', { ascending: false })
           .limit(80),
       ]);
@@ -293,7 +294,8 @@ export function SocialManager() {
                         {post.is_hidden ? <Badge tone="red">숨김</Badge> : null}
                       </p>
                       <p className="truncate text-[10px] text-steel">
-                        {post.profile?.nickname ?? '탈퇴한 라이더'} · {formatDateTime(post.created_at)} · 좋아요{' '}
+                        <span className="font-bold text-white">{post.profile?.nickname ?? '탈퇴한 라이더'}</span>
+                        <TitleBadge title={post.profile?.equipped_title} /> · {formatDateTime(post.created_at)} · 좋아요{' '}
                         {post.like_count} · 댓글 {post.comment_count}
                       </p>
                       {post.body ? <p className="mt-0.5 line-clamp-2 text-[10.5px] text-white/70">{post.body}</p> : null}
@@ -335,6 +337,7 @@ export function SocialManager() {
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] leading-relaxed text-white/85">
                       <span className="mr-1 font-bold text-white">{comment.profile?.nickname ?? '라이더'}</span>
+                      <TitleBadge title={comment.profile?.equipped_title} className="mr-1" />
                       {comment.content}
                     </p>
                     <p className="mt-0.5 truncate text-[9.5px] text-steel">

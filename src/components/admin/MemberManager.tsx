@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { Alert, Avatar, Badge, EmptyState, Modal, SectionHeader } from '@/components/ui';
+import { TitleBadge } from '@/components/TitleBadge';
 import { CheckIcon, DownloadIcon, XIcon } from '@/components/icons';
 import { getSupabase, readableError } from '@/lib/supabase';
 import { triggerPushDispatch } from '@/lib/pushClient';
@@ -227,6 +228,7 @@ export function MemberManager({ onChanged }: { onChanged: () => void }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <p className="truncate text-[13px] font-bold text-white">{member.nickname}</p>
+                      <TitleBadge title={member.equipped_title} />
                       <Badge tone={member.role === 'super_admin' ? 'ember' : member.role === 'admin' ? 'purple' : 'gray'}>
                         {ROLE_LABEL[member.role]}
                       </Badge>

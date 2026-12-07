@@ -83,7 +83,7 @@ function Dashboard() {
           .limit(3),
         supabase
           .from('activity_posts')
-          .select('*, profile:profiles!activity_posts_user_id_fkey(id, nickname, avatar_url, bike_model)')
+          .select('*, profile:profiles!activity_posts_user_id_fkey(id, nickname, avatar_url, bike_model, equipped_title)')
           .order('created_at', { ascending: false })
           .limit(3),
         supabase.from('user_achievements').select('id', { count: 'exact', head: true }).eq('user_id', uid),
@@ -608,8 +608,10 @@ function Dashboard() {
               >
                 <Avatar nickname={post.profile?.nickname ?? '라이더'} src={post.profile?.avatar_url} size={32} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[12px] font-bold text-white">
-                    <span className="text-white/70">{post.profile?.nickname ?? '라이더'}</span> · {post.title}
+                  <p className="flex items-center gap-1.5 text-[12px] font-bold text-white">
+                    <span className="shrink-0 text-white/70">{post.profile?.nickname ?? '라이더'}</span>
+                    <TitleBadge title={post.profile?.equipped_title} />
+                    <span className="truncate text-white/60">· {post.title}</span>
                   </p>
                   <p className="truncate text-[10px] text-steel">
                     {timeAgo(post.created_at)} · 좋아요 {post.like_count} · 댓글 {post.comment_count}

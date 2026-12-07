@@ -7,7 +7,7 @@
  * 날짜는 'YYYY-MM-DD' 로 적고, 목록은 항상 최신순으로 정렬해 두세요.
  */
 
-export const APP_VERSION = '1.3.5';
+export const APP_VERSION = '1.3.6';
 
 export const APP_NAME = 'Team Yuja';
 
@@ -24,6 +24,20 @@ export interface PatchNoteEntry {
 
 /** 최신 버전이 맨 위 */
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.6',
+    date: '2026-12-07',
+    title: '장착한 칭호가 피드·랭킹 등 다른 회원에게도 보이도록 수정',
+    highlights: [
+      '🏷️ 칭호가 이제 모든 화면에서 다른 회원에게도 보입니다 — 피드 글·댓글 작성자, 랭킹 보드, 회원 프로필, 인증샷 갤러리, 명예의 전당까지 같은 칭호로 표시',
+      '🏠 홈 화면 “활동 피드” 미리보기에도 칭호 배지 추가 — 회원이 앱을 열자마자 보는 화면에서 칭호가 빠져 있던 문제를 고쳤습니다',
+      '🏆 명예의 전당에서도 지금 장착 중인 칭호를 함께 보여 줍니다',
+      '🔄 랭킹 조회 경로(신·구 RPC) 모두에 equipped_title 을 넣어, 예전 조회 방식으로 떨어져도 칭호가 사라지지 않습니다',
+      '🛡️ 관리자 피드/회원 목록에도 칭호 표시 — 운영진이 누가 어떤 칭호인지 한눈에 확인',
+      '(DB) supabase/migration_v7_equipped_title.sql — get_ranking · get_rivals 에 equipped_title 추가',
+      '(캐시) 서비스 워커 캐시 v16 — 예전에 저장된 화면이 남아 있지 않도록 갱신',
+    ],
+  },
   {
     version: '1.3.5',
     date: '2026-12-07',
