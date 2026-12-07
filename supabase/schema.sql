@@ -1105,7 +1105,7 @@ begin
 
   insert into public.notifications (user_id, type, title, body, link)
   values (p_user_id, 'member_approved', '가입이 승인되었습니다 🏍️',
-          '이제 RIDE QUEST의 모든 퀘스트에 참여할 수 있습니다.', '/');
+          '이제 Team Yuja의 모든 퀘스트에 참여할 수 있습니다.', '/');
 
   insert into public.admin_logs (actor_id, action, target_user_id, detail)
   values (v_actor, 'approve_member', p_user_id,
