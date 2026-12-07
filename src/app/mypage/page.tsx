@@ -812,7 +812,7 @@ function MyPageInner() {
                       {submission.reject_reason ? (
                         <div className="mt-1.5 rounded-lg border border-rose-500/20 bg-rose-500/[0.08] px-2 py-1">
                           <p className="text-[10.5px] leading-relaxed text-rose-200">
-                            반려 사유 · {submission.reject_reason}
+                            {submission.status === 'revoked' ? '취소 사유' : '반려 사유'} · {submission.reject_reason}
                           </p>
                           <ReviewActorLine submission={submission} tone="rose" className="mt-0.5" />
                         </div>
