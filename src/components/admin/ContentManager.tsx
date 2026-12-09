@@ -508,11 +508,42 @@ function QuestPanel({
   const [periodDraft, setPeriodDraft] = useState<
     Record<string, { starts: string; ends: string; sync: boolean }>
   >({});
+  const [cardNotice, setCardNotice] = useState<
+    Record<string, { tone: 'success' | 'error' | 'info'; text: string }>
+  >({});
+  const [pointBusy, setPointBusy] = useState<string | null>(null);
+
+  const setNoticeFor = (questId: string, tone: 'success' | 'error' | 'info', text: string) => {
+    setCardNotice((prev) => ({ ...prev, [questId]: { tone, text } }));
+  };
 
   const changePoints = async (quest: Quest) => {
-    const raw = editPoints[quest.id] ?? String(quest.points);
-    const nextPoints = Math.max(0, Number(raw) || 0);
+    const raw = (editPoints[quest.id] ?? '').trim();
+    if (!raw) {
+      setNoticeFor(quest.id, 'info', `바꿀 점수를 입력해 주세요. 지금은 ${quest.points}P입니다.`);
+      return;
+    }
+    if (!/^\d+$/.test(raw)) {
+      setNoticeFor(quest.id, 'error', '점수는 0 이상의 숫자로 입력해 주세요.');
+      return;
+    }
+    const nextPoints = Number(raw);
+    if (nextPoints > 100000) {
+      setNoticeFor(quest.id, 'error', '점수는 100,000P 이하로 입력해 주세요.');
+      return;
+    }
+    if (nextPoints === quest.points) {
+      setNoticeFor(quest.id, 'info', `이미 ${quest.points}P입니다 — 다른 점수를 입력한 뒤 눌러 주세요.`);
+      return;
+    }
+
     start();
+    setPointBusy(quest.id);
+    setCardNotice((prev) => {
+      const next = { ...prev };
+      delete next[quest.id];
+      return next;
+    });
     try {
       const supabase = getSupabase();
       const { data, error: rpcError } = await supabase.rpc('update_quest_points', {
@@ -522,16 +553,23 @@ function QuestPanel({
       });
       if (rpcError) throw rpcError;
       const result = data as { changed?: boolean; old_points?: number; new_points?: number; members?: number; total_applied?: number } | null;
-      await finish(
-        result?.changed === false
-          ? '점수가 같아 변경하지 않았습니다.'
-          : `"${quest.title}" 점수를 ${result?.old_points ?? quest.points}P → ${result?.new_points ?? nextPoints}P 로 변경했습니다.
-` +
-            `승인 회원 ${result?.members ?? 0}명 포인트 합계 ${result?.total_applied ?? 0}P 조정 (알림·로그 기록됨).`
-      );
       setEditPoints((prev) => ({ ...prev, [quest.id]: '' }));
+      if (result?.changed === false) {
+        setNoticeFor(quest.id, 'info', `이미 ${quest.points}P입니다 — 점수가 같아 바뀐 것이 없습니다.`);
+        await finish('점수가 같아 변경하지 않았습니다.');
+        return;
+      }
+      setNoticeFor(
+        quest.id,
+        'success',
+        `✓ ${result?.old_points ?? quest.points}P → ${result?.new_points ?? nextPoints}P · 승인 회원 ${result?.members ?? 0}명 포인트 ${result?.total_applied ?? 0}P 조정`
+      );
+      await finish(`"${quest.title}" 점수를 ${result?.old_points ?? quest.points}P → ${result?.new_points ?? nextPoints}P 로 변경했습니다.`);
     } catch (err) {
+      setNoticeFor(quest.id, 'error', `점수 변경 실패 · ${readableError(err)}`);
       fail(err);
+    } finally {
+      setPointBusy(null);
     }
   };
 
@@ -555,6 +593,12 @@ function QuestPanel({
       ...prev,
       [id]: { ...(prev[id] ?? { starts: '', ends: '', sync: true }), ...patch },
     }));
+    setCardNotice((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   };
 
   const applyPeriod = async (quest: Quest) => {
@@ -564,17 +608,24 @@ function QuestPanel({
       sync: true,
     };
     if (draft.starts && !isValidDateInput(draft.starts)) {
-      fail(new Error('시작일을 YYYY-MM-DD 형식으로 입력해 주세요.'));
+      setNoticeFor(quest.id, 'error', '시작일을 YYYY-MM-DD 형식으로 입력해 주세요.');
       return;
     }
     if (draft.ends && !isValidDateInput(draft.ends)) {
-      fail(new Error('종료일을 YYYY-MM-DD 형식으로 입력해 주세요.'));
+      setNoticeFor(quest.id, 'error', '종료일을 YYYY-MM-DD 형식으로 입력해 주세요.');
       return;
     }
     const startsIso = draft.starts ? kstDayStartIso(draft.starts) : null;
     const endsIso = draft.ends ? kstDayEndIso(draft.ends) : null;
     if (startsIso && endsIso && new Date(endsIso) <= new Date(startsIso)) {
-      fail(new Error('종료일이 시작일보다 빠릅니다. 기간을 다시 확인해 주세요.'));
+      setNoticeFor(quest.id, 'error', '종료일이 시작일보다 빠릅니다. 기간을 다시 확인해 주세요.');
+      return;
+    }
+    const samePeriod =
+      periodRangeLabel(startsIso, endsIso) === periodRangeLabel(quest.starts_at, quest.ends_at) &&
+      (!draft.sync || previewQuestStatus(startsIso, endsIso) === quest.status);
+    if (samePeriod) {
+      setNoticeFor(quest.id, 'info', '기간이 그대로입니다 — 날짜를 먼저 바꾼 뒤 저장해 주세요.');
       return;
     }
 
@@ -592,8 +643,8 @@ function QuestPanel({
       const result = data as
         | { changed?: boolean; status_old?: QuestStatus; status_new?: QuestStatus }
         | null;
-      if (result?.changed === false) {
-        setPeriodOpen((prev) => ({ ...prev, [quest.id]: false }));
+      if (result?.changed === false && result.status_new === result.status_old) {
+        setNoticeFor(quest.id, 'info', '기간이 그대로입니다 — 바뀐 내용이 없습니다.');
         await finish('기간이 같아 변경하지 않았습니다.');
         return;
       }
@@ -605,8 +656,10 @@ function QuestPanel({
           ? ` · 상태 ${QUEST_STATUS_LABEL[result.status_old as QuestStatus]} → ${QUEST_STATUS_LABEL[result.status_new]}`
           : '';
       setPeriodOpen((prev) => ({ ...prev, [quest.id]: false }));
+      setNoticeFor(quest.id, 'success', `✓ 기간 ${periodText}${statusText}`);
       await finish(`"${quest.title}" 기간을 ${periodText}(으)로 바꿨습니다${statusText}.`);
     } catch (err) {
+      setNoticeFor(quest.id, 'error', `기간 변경 실패 · ${readableError(err)}`);
       fail(err);
     }
   };
@@ -912,23 +965,34 @@ function QuestPanel({
                 </select>
                 <DeleteButton onClick={() => void remove(quest)} />
               </div>
-              <div className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2 py-1.5">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2 py-1.5">
                 <span className="text-[9.5px] font-semibold text-steel">점수 수정</span>
                 <input
                   type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100000}
                   className="w-16 rounded border border-white/10 bg-charcoal-950 px-1.5 py-0.5 text-[10.5px] text-white outline-none"
-                  value={editPoints[quest.id] ?? ''}
-                  placeholder={String(quest.points)}
-                  onChange={(e) => setEditPoints((prev) => ({ ...prev, [quest.id]: e.target.value }))}
+                  value={editPoints[quest.id] ?? String(quest.points)}
+                  onChange={(e) => {
+                    setEditPoints((prev) => ({ ...prev, [quest.id]: e.target.value }));
+                    setCardNotice((prev) => {
+                      if (!prev[quest.id]) return prev;
+                      const next = { ...prev };
+                      delete next[quest.id];
+                      return next;
+                    });
+                  }}
                   disabled={busy}
+                  aria-label={`${quest.title} 점수`}
                 />
                 <button
                   type="button"
-                  className="rounded border border-ember-500/30 bg-ember-500/10 px-2 py-0.5 text-[10px] font-bold text-ember-300 disabled:opacity-50"
+                  className="rounded border border-ember-500/30 bg-ember-500/10 px-2 py-0.5 text-[10px] font-bold text-ember-300 hover:bg-ember-500/20 disabled:opacity-50"
                   onClick={() => void changePoints(quest)}
-                  disabled={busy || !(editPoints[quest.id] ?? '').trim()}
+                  disabled={busy}
                 >
-                  적용
+                  {pointBusy === quest.id ? '변경 중…' : '점수 변경'}
                 </button>
                 <span className="text-[9px] leading-tight text-steel/80">
                   배포된 퀘스트도 가능 · 승인 회원 포인트가 차액만큼 자동 조정됩니다
@@ -949,6 +1013,19 @@ function QuestPanel({
                 onPatch={(patch) => patchPeriodDraft(quest.id, patch)}
                 onApply={() => void applyPeriod(quest)}
               />
+              {cardNotice[quest.id] ? (
+                <p
+                  className={`mt-1.5 rounded-lg border px-2 py-1 text-[10px] font-semibold leading-relaxed ${
+                    cardNotice[quest.id].tone === 'success'
+                      ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+                      : cardNotice[quest.id].tone === 'error'
+                        ? 'border-rose-500/25 bg-rose-500/10 text-rose-300'
+                        : 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+                  }`}
+                >
+                  {cardNotice[quest.id].text}
+                </p>
+              ) : null}
             </div>
           ))}
           {quests.length === 0 ? <EmptyState icon="🗺️" title="퀘스트가 없습니다" description="첫 퀘스트를 만들어 보세요." /> : null}
@@ -1125,7 +1202,7 @@ function QuestPeriodEditor({
               type="button"
               className="rounded-lg border border-ember-500/40 bg-ember-500/20 px-3 py-1 text-[10.5px] font-bold text-ember-200 hover:bg-ember-500/30 disabled:opacity-40"
               onClick={onApply}
-              disabled={busy || !dirty}
+              disabled={busy}
             >
               기간 저장
             </button>
