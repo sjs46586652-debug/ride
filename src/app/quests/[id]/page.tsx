@@ -360,7 +360,11 @@ function QuestDetail() {
   }
 
   const isAuto = quest.type === 'completion' || quest.type === 'cumulative';
-  const closed = quest.status !== 'active' || Boolean(quest.ends_at && new Date(quest.ends_at) < new Date());
+  const notStarted = Boolean(quest.starts_at && new Date(quest.starts_at) > new Date());
+  const closed =
+    quest.status !== 'active' ||
+    Boolean(quest.ends_at && new Date(quest.ends_at) < new Date()) ||
+    notStarted;
 
   return (
     <div className="animate-fade-up space-y-5">
@@ -390,6 +394,7 @@ function QuestDetail() {
               {ddayLabel(quest.ends_at) ? (
                 <Badge tone="red">{ddayLabel(quest.ends_at)}</Badge>
               ) : null}
+              {notStarted ? <Badge tone="blue">오픈 예정</Badge> : null}
             </div>
             <h1 className="mt-1.5 text-lg font-extrabold leading-snug tracking-tight text-white">{quest.title}</h1>
             <p className="mt-1 text-[12px] leading-relaxed text-steel">
@@ -413,9 +418,11 @@ function QuestDetail() {
           </div>
         </div>
 
-        {quest.ends_at ? (
+        {quest.ends_at || quest.starts_at ? (
           <p className="relative mt-3 text-[11px] text-steel">
-            ⏳ 마감 {formatDateTime(quest.ends_at)} · {formatDate(quest.starts_at)} 시작
+            {quest.starts_at ? `🗓️ ${formatDate(quest.starts_at)} 시작` : '🗓️ 시작일 제한 없음'}
+            {' · '}
+            {quest.ends_at ? `⏳ 마감 ${formatDateTime(quest.ends_at)}` : '마감 없음'}
           </p>
         ) : null}
       </section>
@@ -563,7 +570,11 @@ function QuestDetail() {
             <LockIcon className="mx-auto h-6 w-6 text-steel" />
             <p className="mt-2 text-[13px] font-bold text-white">지금은 제출할 수 없습니다</p>
             <p className="mt-1 text-[11.5px] text-steel">
-              {quest.status === 'upcoming' ? '퀘스트 오픈을 기다려 주세요.' : '종료되었거나 기간이 지난 퀘스트입니다.'}
+              {notStarted
+                ? `${formatDateTime(quest.starts_at)} 오픈 예정입니다. 기간이 되면 인증할 수 있어요.`
+                : quest.status === 'upcoming'
+                  ? '퀘스트 오픈을 기다려 주세요.'
+                  : '종료되었거나 기간이 지난 퀘스트입니다.'}
             </p>
           </section>
         ) : canSubmitMore ? (

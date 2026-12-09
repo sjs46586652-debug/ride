@@ -18,6 +18,17 @@ import {
   type Stamp,
 } from '@/lib/types';
 import { formatDate, formatDateTime, formatPoints } from '@/lib/utils';
+import {
+  addDaysToDateInput,
+  addMonthsToDateInput,
+  isValidDateInput,
+  kstDateInput,
+  kstDayEndIso,
+  kstDayStartIso,
+  kstTodayInput,
+  periodRangeLabel,
+  previewQuestStatus,
+} from '@/lib/questPeriod';
 
 type Panel = 'seasons' | 'stamps' | 'quests' | 'notices';
 
@@ -493,6 +504,10 @@ function QuestPanel({
   const [theme, setTheme] = useState('');
   const [locationName, setLocationName] = useState('');
   const [editPoints, setEditPoints] = useState<Record<string, string>>({});
+  const [periodOpen, setPeriodOpen] = useState<Record<string, boolean>>({});
+  const [periodDraft, setPeriodDraft] = useState<
+    Record<string, { starts: string; ends: string; sync: boolean }>
+  >({});
 
   const changePoints = async (quest: Quest) => {
     const raw = editPoints[quest.id] ?? String(quest.points);
@@ -515,6 +530,82 @@ function QuestPanel({
             `승인 회원 ${result?.members ?? 0}명 포인트 합계 ${result?.total_applied ?? 0}P 조정 (알림·로그 기록됨).`
       );
       setEditPoints((prev) => ({ ...prev, [quest.id]: '' }));
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const openPeriod = (quest: Quest, force?: boolean) => {
+    const willOpen = force ?? !periodOpen[quest.id];
+    setPeriodOpen((prev) => ({ ...prev, [quest.id]: willOpen }));
+    if (willOpen) {
+      setPeriodDraft((prev) => ({
+        ...prev,
+        [quest.id]: {
+          starts: kstDateInput(quest.starts_at),
+          ends: kstDateInput(quest.ends_at),
+          sync: true,
+        },
+      }));
+    }
+  };
+
+  const patchPeriodDraft = (id: string, patch: Partial<{ starts: string; ends: string; sync: boolean }>) => {
+    setPeriodDraft((prev) => ({
+      ...prev,
+      [id]: { ...(prev[id] ?? { starts: '', ends: '', sync: true }), ...patch },
+    }));
+  };
+
+  const applyPeriod = async (quest: Quest) => {
+    const draft = periodDraft[quest.id] ?? {
+      starts: kstDateInput(quest.starts_at),
+      ends: kstDateInput(quest.ends_at),
+      sync: true,
+    };
+    if (draft.starts && !isValidDateInput(draft.starts)) {
+      fail(new Error('시작일을 YYYY-MM-DD 형식으로 입력해 주세요.'));
+      return;
+    }
+    if (draft.ends && !isValidDateInput(draft.ends)) {
+      fail(new Error('종료일을 YYYY-MM-DD 형식으로 입력해 주세요.'));
+      return;
+    }
+    const startsIso = draft.starts ? kstDayStartIso(draft.starts) : null;
+    const endsIso = draft.ends ? kstDayEndIso(draft.ends) : null;
+    if (startsIso && endsIso && new Date(endsIso) <= new Date(startsIso)) {
+      fail(new Error('종료일이 시작일보다 빠릅니다. 기간을 다시 확인해 주세요.'));
+      return;
+    }
+
+    start();
+    try {
+      const supabase = getSupabase();
+      const { data, error: rpcError } = await supabase.rpc('update_quest_period', {
+        p_quest_id: quest.id,
+        p_starts_at: startsIso,
+        p_ends_at: endsIso,
+        p_reason: '관리자 콘텐츠 관리에서 미션 기간 수정',
+        p_sync_status: draft.sync,
+      });
+      if (rpcError) throw rpcError;
+      const result = data as
+        | { changed?: boolean; status_old?: QuestStatus; status_new?: QuestStatus }
+        | null;
+      if (result?.changed === false) {
+        setPeriodOpen((prev) => ({ ...prev, [quest.id]: false }));
+        await finish('기간이 같아 변경하지 않았습니다.');
+        return;
+      }
+      const periodText = `${draft.starts ? formatDate(startsIso) : '제한 없음'} ~ ${
+        draft.ends ? formatDate(endsIso) : '마감 없음'
+      }`;
+      const statusText =
+        result?.status_new && result.status_new !== result.status_old
+          ? ` · 상태 ${QUEST_STATUS_LABEL[result.status_old as QuestStatus]} → ${QUEST_STATUS_LABEL[result.status_new]}`
+          : '';
+      setPeriodOpen((prev) => ({ ...prev, [quest.id]: false }));
+      await finish(`"${quest.title}" 기간을 ${periodText}(으)로 바꿨습니다${statusText}.`);
     } catch (err) {
       fail(err);
     }
@@ -843,11 +934,215 @@ function QuestPanel({
                   배포된 퀘스트도 가능 · 승인 회원 포인트가 차액만큼 자동 조정됩니다
                 </span>
               </div>
+              <QuestPeriodEditor
+                quest={quest}
+                open={Boolean(periodOpen[quest.id])}
+                busy={busy}
+                draft={
+                  periodDraft[quest.id] ?? {
+                    starts: kstDateInput(quest.starts_at),
+                    ends: kstDateInput(quest.ends_at),
+                    sync: true,
+                  }
+                }
+                onToggle={() => openPeriod(quest)}
+                onPatch={(patch) => patchPeriodDraft(quest.id, patch)}
+                onApply={() => void applyPeriod(quest)}
+              />
             </div>
           ))}
           {quests.length === 0 ? <EmptyState icon="🗺️" title="퀘스트가 없습니다" description="첫 퀘스트를 만들어 보세요." /> : null}
         </div>
       </section>
+    </div>
+  );
+}
+
+// ── 미션 기간 수정 (v1.3.10) ─────────────────────────────────
+function QuestPeriodEditor({
+  quest,
+  open,
+  busy,
+  draft,
+  onToggle,
+  onPatch,
+  onApply,
+}: {
+  quest: Quest;
+  open: boolean;
+  busy: boolean;
+  draft: { starts: string; ends: string; sync: boolean };
+  onToggle: () => void;
+  onPatch: (patch: Partial<{ starts: string; ends: string; sync: boolean }>) => void;
+  onApply: () => void;
+}) {
+  const startsIso = draft.starts && isValidDateInput(draft.starts) ? kstDayStartIso(draft.starts) : null;
+  const endsIso = draft.ends && isValidDateInput(draft.ends) ? kstDayEndIso(draft.ends) : null;
+  const preview = previewQuestStatus(startsIso, endsIso);
+  const pastOrFuture = preview !== 'active';
+  const dirty =
+    periodRangeLabel(startsIso, endsIso) !== periodRangeLabel(quest.starts_at, quest.ends_at) ||
+    (draft.sync && preview !== quest.status);
+  const base = draft.ends && isValidDateInput(draft.ends) ? draft.ends : kstTodayInput();
+
+  const hint =
+    preview === 'ended'
+      ? '종료일이 지났습니다 — 저장하면 상태가 “종료”로 바뀌고 회원 인증이 막힙니다.'
+      : preview === 'upcoming'
+        ? '시작일이 미래입니다 — 회원에게 “오픈 예정”으로 보이고 인증은 시작일부터 열립니다.'
+        : quest.status !== 'active'
+          ? '기간 안에 들어왔습니다 — 저장하면 회원 인증이 다시 열립니다.'
+          : '회원 인증이 계속 열려 있습니다.';
+
+  return (
+    <div className="mt-1.5 rounded-lg border border-ember-500/20 bg-ember-500/[0.04] px-2 py-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[9.5px] font-semibold text-ember-300/90">🗓️ 미션 기간</span>
+        <span className="text-[10px] text-steel">{periodRangeLabel(quest.starts_at, quest.ends_at)}</span>
+        <Badge tone={quest.status === 'active' ? 'green' : quest.status === 'upcoming' ? 'blue' : 'gray'}>
+          {QUEST_STATUS_LABEL[quest.status]}
+        </Badge>
+        <button
+          type="button"
+          className="ml-auto rounded border border-ember-500/30 bg-ember-500/10 px-2 py-0.5 text-[10px] font-bold text-ember-300 hover:bg-ember-500/20 disabled:opacity-50"
+          onClick={onToggle}
+          disabled={busy}
+        >
+          {open ? '닫기' : '기간 수정'}
+        </button>
+      </div>
+
+      {open ? (
+        <div className="mt-2 space-y-2 rounded-lg border border-white/[0.06] bg-charcoal-950/50 p-2">
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="label">시작일</label>
+              <input
+                type="date"
+                className="input !py-1.5 text-[11.5px]"
+                value={draft.starts}
+                onChange={(e) => onPatch({ starts: e.target.value })}
+                disabled={busy}
+              />
+              <div className="mt-1 flex gap-1">
+                <button
+                  type="button"
+                  className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[9.5px] text-white/70 hover:bg-white/[0.07]"
+                  onClick={() => onPatch({ starts: kstTodayInput() })}
+                  disabled={busy}
+                >
+                  오늘
+                </button>
+                <button
+                  type="button"
+                  className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[9.5px] text-white/70 hover:bg-white/[0.07]"
+                  onClick={() => onPatch({ starts: '' })}
+                  disabled={busy}
+                >
+                  제한 없음
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className="label">종료일</label>
+              <input
+                type="date"
+                className="input !py-1.5 text-[11.5px]"
+                value={draft.ends}
+                onChange={(e) => onPatch({ ends: e.target.value })}
+                disabled={busy}
+              />
+              <div className="mt-1 flex flex-wrap gap-1">
+                <button
+                  type="button"
+                  className="rounded border border-ember-500/25 bg-ember-500/10 px-1.5 py-0.5 text-[9.5px] font-bold text-ember-300 hover:bg-ember-500/20"
+                  onClick={() => onPatch({ ends: addDaysToDateInput(base, 7) })}
+                  disabled={busy}
+                >
+                  +1주
+                </button>
+                <button
+                  type="button"
+                  className="rounded border border-ember-500/25 bg-ember-500/10 px-1.5 py-0.5 text-[9.5px] font-bold text-ember-300 hover:bg-ember-500/20"
+                  onClick={() => onPatch({ ends: addMonthsToDateInput(base, 1) })}
+                  disabled={busy}
+                >
+                  +1개월
+                </button>
+                <button
+                  type="button"
+                  className="rounded border border-ember-500/25 bg-ember-500/10 px-1.5 py-0.5 text-[9.5px] font-bold text-ember-300 hover:bg-ember-500/20"
+                  onClick={() => onPatch({ ends: addMonthsToDateInput(base, 3) })}
+                  disabled={busy}
+                >
+                  +3개월
+                </button>
+                <button
+                  type="button"
+                  className="rounded border border-ember-500/25 bg-ember-500/10 px-1.5 py-0.5 text-[9.5px] font-bold text-ember-300 hover:bg-ember-500/20"
+                  onClick={() => onPatch({ ends: addMonthsToDateInput(base, 12) })}
+                  disabled={busy}
+                >
+                  +1년
+                </button>
+                <button
+                  type="button"
+                  className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[9.5px] text-white/70 hover:bg-white/[0.07]"
+                  onClick={() => onPatch({ ends: '' })}
+                  disabled={busy}
+                >
+                  마감 없음
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <label className="flex items-center gap-1.5 text-[10.5px] text-white/80">
+            <input
+              type="checkbox"
+              checked={draft.sync}
+              onChange={(e) => onPatch({ sync: e.target.checked })}
+              disabled={busy}
+              className="h-3.5 w-3.5 rounded border-white/20 bg-charcoal-950 accent-ember-500"
+            />
+            기간에 맞춰 상태 자동 변경 (오픈 예정 · 진행 중 · 종료)
+          </label>
+
+          <div className="rounded border border-white/[0.06] bg-white/[0.02] px-2 py-1.5">
+            <p className="text-[10px] font-semibold text-white/85">
+              적용 후 ·{' '}
+              <span className={preview === 'active' ? 'text-emerald-300' : preview === 'upcoming' ? 'text-sky-300' : 'text-steel'}>
+                {QUEST_STATUS_LABEL[preview]}
+              </span>{' '}
+              <span className="text-steel">·</span> {draft.starts ? `시작 ${draft.starts.replace(/-/g, '.')}` : '시작 제한 없음'}{' '}
+              <span className="text-steel">·</span> {draft.ends ? `마감 ${draft.ends.replace(/-/g, '.')} 23:59` : '마감 없음'}
+            </p>
+            <p className={`mt-0.5 text-[9.5px] leading-relaxed ${pastOrFuture ? 'text-amber-300/90' : 'text-steel'}`}>{hint}</p>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              className="rounded-lg border border-ember-500/40 bg-ember-500/20 px-3 py-1 text-[10.5px] font-bold text-ember-200 hover:bg-ember-500/30 disabled:opacity-40"
+              onClick={onApply}
+              disabled={busy || !dirty}
+            >
+              기간 저장
+            </button>
+            <button
+              type="button"
+              className="rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] font-bold text-white/70 hover:bg-white/[0.07] disabled:opacity-40"
+              onClick={() => onPatch({ starts: kstDateInput(quest.starts_at), ends: kstDateInput(quest.ends_at), sync: true })}
+              disabled={busy || !dirty}
+            >
+              되돌리기
+            </button>
+            <span className="text-[9px] leading-tight text-steel/80">
+              이미 배포된 미션도 변경 가능 · 종료일은 그날 23:59까지
+            </span>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
