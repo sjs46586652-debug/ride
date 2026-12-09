@@ -983,6 +983,7 @@ function QuestPanel({
                       return next;
                     });
                   }}
+                  onFocus={(e) => e.currentTarget.select()}
                   disabled={busy}
                   aria-label={`${quest.title} 점수`}
                 />
