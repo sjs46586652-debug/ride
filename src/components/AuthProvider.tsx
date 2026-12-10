@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { getSupabase, isSupabaseConfigured, readableError } from '@/lib/supabase';
+import { getSupabase, isSupabaseConfigured, markAuthSignedOut, readableError } from '@/lib/supabase';
 import type { Profile } from '@/lib/types';
 
 interface AuthContextValue {
@@ -31,6 +31,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
+
+  /** 마지막으로 화면에 올린 프로필 (일시적 오류로 지워지지 않게 지켜 줍니다) */
+  const profileRef = useRef<Profile | null>(null);
+  const profileUserIdRef = useRef<string | null>(null);
+  /** 사용자가 직접 로그아웃했는지 — 이때만 세션·프로필을 지웁니다. */
+  const userSignOut = useRef(false);
+  /** 일시적 SIGNED_OUT 에서 세션 복구를 이미 시도했는지 (한 번만) */
+  const recoveryTried = useRef(false);
+
+  const applyProfile = useCallback((row: Profile | null, userId: string | null) => {
+    profileRef.current = row;
+    profileUserIdRef.current = row ? userId : null;
+    setProfile(row);
+  }, []);
 
   const loadProfile = useCallback(async (userId: string, metadata?: Record<string, unknown>) => {
     try {
@@ -66,16 +80,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (mounted.current) {
-        setProfile(row);
+        if (row) {
+          applyProfile(row, userId);
+          setError(null);
+          return;
+        }
+        // 조회는 성공했는데 행이 없음 — 같은 사용자의 프로필을 이미 갖고 있으면 유지합니다.
+        if (!(profileRef.current && profileUserIdRef.current === userId)) {
+          applyProfile(null, null);
+        }
         setError(null);
       }
     } catch (err) {
       if (mounted.current) {
-        setProfile(null);
+        // v1.3.11 — 백그라운드 복귀·토큰 갱신 중 일시적 오류로 조회가 실패해도
+        // 이미 갖고 있는 프로필은 지우지 않습니다.
+        if (profileRef.current && profileUserIdRef.current === userId) return;
+        applyProfile(null, null);
         setError(readableError(err));
       }
     }
-  }, []);
+  }, [applyProfile]);
 
   useEffect(() => {
     mounted.current = true;
@@ -106,11 +131,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted.current) return;
-      setSession(nextSession);
       if (event === 'SIGNED_OUT' || !nextSession) {
-        setProfile(null);
+        if (userSignOut.current) {
+          applyProfile(null, null);
+          setSession(null);
+          return;
+        }
+        // 사용자가 누르지 않았는데 세션이 사라졌다 → 한 번만 조용히 복구를 시도합니다.
+        if (!recoveryTried.current) {
+          recoveryTried.current = true;
+          setTimeout(() => {
+            if (!mounted.current) return;
+            void (async () => {
+              try {
+                const { data: recovered } = await supabase.auth.getSession();
+                if (!mounted.current) return;
+                const next = recovered.session ?? null;
+                setSession(next);
+                if (next?.user) {
+                  await loadProfile(next.user.id, next.user.user_metadata as Record<string, unknown>);
+                } else {
+                  applyProfile(null, null);
+                }
+              } catch {
+                if (mounted.current) applyProfile(null, null);
+              }
+            })();
+          }, 600);
+          return;
+        }
+        applyProfile(null, null);
+        setSession(null);
         return;
       }
+      recoveryTried.current = false;
+      // 새로 로그인/세션이 살아 있으면 '직접 로그아웃' 상태를 해제합니다.
+      userSignOut.current = false;
+      setSession(nextSession);
       // 콜백 안에서 직접 await 하면 Supabase auth 락과 충돌할 수 있어 다음 tick 으로 미룹니다.
       const userId = nextSession.user.id;
       const metadata = nextSession.user.user_metadata as Record<string, unknown>;
@@ -133,11 +190,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (!isSupabaseConfigured) return;
+    // 사용자가 직접 끊은 세션 — 저장된 세션과 사본을 모두 지웁니다.
+    userSignOut.current = true;
+    markAuthSignedOut();
     const supabase = getSupabase();
     await supabase.auth.signOut();
     setSession(null);
-    setProfile(null);
-  }, []);
+    applyProfile(null, null);
+  }, [applyProfile]);
 
   return (
     <AuthContext.Provider

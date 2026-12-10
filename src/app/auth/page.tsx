@@ -14,6 +14,7 @@ import {
   getSupabase,
   isSupabaseConfigured,
   readableError,
+  setAutoLoginEnabled,
   usernameToEmail,
 } from '@/lib/supabase';
 import { STATUS_LABEL } from '@/lib/types';
@@ -126,7 +127,8 @@ function LoginForm() {
         } else {
           window.localStorage.removeItem(SAVED_ID_KEY);
         }
-        window.localStorage.setItem(AUTO_LOGIN_KEY, autoLogin ? 'true' : 'false');
+        // 자동 로그인을 끄면 저장해 둔 세션 사본도 함께 지웁니다. (v1.3.11)
+        setAutoLoginEnabled(autoLogin);
       }
       const supabase = getSupabase();
       const { error: authError } = await supabase.auth.signInWithPassword({
