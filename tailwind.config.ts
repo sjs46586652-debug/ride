@@ -23,6 +23,16 @@ const config: Config = {
           700: '#C2410C',
         },
         steel: '#8A93A3',
+        // 퀘스트 테마 5색 (v1.3.12) — src/lib/questIcon.ts 의 THEME_COLOR 와 같은 값입니다.
+        // 테마는 DB 값에 따라 달라지므로 화면에서는 questIcon.ts 의 style 값으로 칠하고,
+        // 여기 토큰은 고정 색이 필요한 곳(text-theme-peak 등)에 씁니다.
+        theme: {
+          peak: '#60A5FA',
+          bowl: '#FB7185',
+          coffee: '#FBBF24',
+          temple: '#34D399',
+          moto: '#F97316',
+        },
       },
       fontFamily: {
         sans: [
