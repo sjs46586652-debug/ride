@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { Alert, Badge, EmptyState, SectionHeader } from '@/components/ui';
 import { PlusIcon } from '@/components/icons';
+import { QuestIcon } from '@/components/QuestIcon';
 import { getSupabase, readableError } from '@/lib/supabase';
+import { QUEST_ICON_KEYS, QUEST_ICON_LABEL, questIconSrc } from '@/lib/questIcon';
 import {
   QUEST_REGIONS,
   QUEST_STATUS_LABEL,
@@ -502,6 +504,7 @@ function QuestPanel({
   const [region, setRegion] = useState('');
   const [subRegion, setSubRegion] = useState('');
   const [theme, setTheme] = useState('');
+  const [iconKey, setIconKey] = useState('');
   const [locationName, setLocationName] = useState('');
   const [editPoints, setEditPoints] = useState<Record<string, string>>({});
   const [periodOpen, setPeriodOpen] = useState<Record<string, boolean>>({});
@@ -689,6 +692,7 @@ function QuestPanel({
         region: region || null,
         sub_region: subRegion.trim() || null,
         theme: theme || null,
+        icon_key: iconKey || null,
         location_name: locationName.trim() || null,
         created_by: createdBy,
       });
@@ -703,13 +707,16 @@ function QuestPanel({
     }
   };
 
-  const updateMeta = async (quest: Quest, patch: Partial<Pick<Quest, 'region' | 'sub_region' | 'theme' | 'location_name'>>) => {
+  const updateMeta = async (
+    quest: Quest,
+    patch: Partial<Pick<Quest, 'region' | 'sub_region' | 'theme' | 'icon_key' | 'location_name'>>
+  ) => {
     start();
     try {
       const supabase = getSupabase();
       const { error: updateError } = await supabase.from('quests').update(patch).eq('id', quest.id);
       if (updateError) throw updateError;
-      await finish(`"${quest.title}" 지역·테마 정보를 저장했습니다.`);
+      await finish(`"${quest.title}" 지역·테마·아이콘 정보를 저장했습니다.`);
     } catch (err) {
       fail(err);
     }
@@ -810,6 +817,38 @@ function QuestPanel({
             </select>
           </Field>
         </div>
+        <Field label="아이콘" hint="카드에 표시될 아이콘 — 비워 두면 테마 기본 아이콘(명소=산, 맛집=그릇, 카페=커피, 체험=사찰, 라이딩=바이크)을 씁니다">
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setIconKey('')}
+              className={`h-11 shrink-0 rounded-xl border px-2.5 text-[10.5px] font-bold transition ${
+                iconKey === ''
+                  ? 'border-ember-500/50 bg-ember-500/15 text-ember-200'
+                  : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+              }`}
+            >
+              테마 기본
+            </button>
+            {QUEST_ICON_KEYS.map((key) => (
+              <button
+                key={key}
+                type="button"
+                title={QUEST_ICON_LABEL[key]}
+                aria-label={QUEST_ICON_LABEL[key]}
+                aria-pressed={iconKey === key}
+                onClick={() => setIconKey(key)}
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition ${
+                  iconKey === key ? 'border-ember-500/60 bg-ember-500/15' : 'border-white/10 bg-white/[0.02] hover:border-white/25'
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={questIconSrc(key)} alt="" width={28} height={28} style={{ width: 28, height: 28 }} className="object-contain" />
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-[10px] text-steel">{iconKey ? `선택: ${QUEST_ICON_LABEL[iconKey as keyof typeof QUEST_ICON_LABEL]}` : '테마 기본 아이콘 사용'}</p>
+        </Field>
         <Field label="장소 (지도 검색용)" hint="입력하면 퀘스트 상세의 카카오맵·네이버지도가 이 장소로 바로 열립니다">
           <input
             className="input"
@@ -888,7 +927,11 @@ function QuestPanel({
           {quests.map((quest) => (
             <div key={quest.id} className="card p-3">
               <div className="flex items-start gap-2">
-                <span className="text-lg">{quest.stamp?.icon ?? '📍'}</span>
+                {quest.stamp?.icon ? (
+                  <span className="text-lg leading-none">{quest.stamp.icon}</span>
+                ) : (
+                  <QuestIcon quest={quest} size={22} chip={34} radius={10} />
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <p className="truncate text-[12.5px] font-bold text-white">{quest.title}</p>
@@ -947,6 +990,22 @@ function QuestPanel({
                         </option>
                       ))}
                     </select>
+                    {quest.stamp ? null : (
+                      <select
+                        className="rounded-lg border border-white/10 bg-charcoal-950 px-1.5 py-1 text-[10px] text-white/80 outline-none"
+                        value={quest.icon_key ?? ''}
+                        onChange={(e) => void updateMeta(quest, { icon_key: e.target.value || null })}
+                        disabled={busy}
+                        aria-label="아이콘 변경"
+                      >
+                        <option value="">아이콘 · 테마 기본</option>
+                        {QUEST_ICON_KEYS.map((key) => (
+                          <option key={key} value={key}>
+                            {QUEST_ICON_LABEL[key]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 </div>
               </div>

@@ -13,9 +13,9 @@ import { FeatureSearch } from '@/components/FeatureSearch';
 import { ReviewActorLine } from '@/components/ReviewActorLine';
 import { StreakBadge } from '@/components/StreakBadge';
 import { TitleBadge } from '@/components/TitleBadge';
+import { QuestIcon } from '@/components/QuestIcon';
 import { getSupabase, readableError } from '@/lib/supabase';
 import {
-  QUEST_TYPE_ICON,
   QUEST_TYPE_LABEL,
   type ActivityPost,
   type Notice,
@@ -440,9 +440,7 @@ function Dashboard() {
                   href={`/quests/${quest.id}`}
                   className="card card-hover flex items-center gap-3 p-3.5"
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ember-500/10 text-lg">
-                    {QUEST_TYPE_ICON[quest.type]}
-                  </span>
+                  <QuestIcon quest={quest} size={24} chip={40} radius={12} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13.5px] font-bold text-white">{quest.title}</p>
                     <p className="mt-0.5 text-[11px] text-steel">
@@ -482,7 +480,7 @@ function Dashboard() {
                 className="rounded-xl border border-white/[0.06] bg-charcoal-950/40 px-3 py-2.5 transition hover:border-ember-500/30"
               >
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[12px]">{QUEST_TYPE_ICON[quest.type]}</span>
+                  <QuestIcon quest={quest} size={15} chip={0} />
                   <span className={`truncate text-[11.5px] font-semibold ${approved ? 'text-steel line-through' : 'text-white/90'}`}>
                     {quest.title}
                   </span>

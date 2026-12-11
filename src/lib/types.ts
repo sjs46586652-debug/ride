@@ -89,6 +89,8 @@ export interface Quest {
   lat?: number | null;
   /** v1.3.9 · 미션 장소 경도 */
   lng?: number | null;
+  /** v1.3.12 · 카드 아이콘 키 (없으면 테마 기본 아이콘) */
+  icon_key?: string | null;
   sort_order: number;
   starts_at: string | null;
   ends_at: string | null;

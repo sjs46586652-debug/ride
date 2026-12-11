@@ -1,5 +1,5 @@
 /* Team Yuja Service Worker — 앱 셸 캐시 + 오프라인 폴백 */
-const VERSION = 'team-yuja-v22';
+const VERSION = 'team-yuja-v23';
 const SHELL = [
   '/',
   '/quests',
@@ -68,8 +68,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 정적 자산: 캐시 우선
-  if (url.pathname.startsWith('/_next/static') || url.pathname.startsWith('/icons/')) {
+  // 정적 자산: 캐시 우선 (/quest-icons 는 테마 아이콘 PNG — 내용이 바뀌지 않음)
+  if (url.pathname.startsWith('/_next/static') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/quest-icons/')) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>

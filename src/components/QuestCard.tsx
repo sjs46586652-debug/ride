@@ -4,9 +4,11 @@ import Link from 'next/link';
 import { Badge } from './ui';
 import { ChevronRightIcon } from './icons';
 import { ReviewActorLine } from './ReviewActorLine';
-import { QUEST_TYPE_ICON, QUEST_TYPE_LABEL, type Quest, type Submission } from '@/lib/types';
+import { QUEST_TYPE_LABEL, type Quest, type Submission } from '@/lib/types';
 import { ddayLabel, formatPoints } from '@/lib/utils';
 import { questPlace } from '@/lib/place';
+import { themeColor, withAlpha } from '@/lib/questIcon';
+import { QuestIcon } from './QuestIcon';
 import { DistanceBadge } from './GeoProvider';
 
 export function QuestCard({
@@ -53,17 +55,21 @@ export function QuestCard({
       )}
 
       <div className="relative flex items-start gap-3">
-        <span
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl ${
-            status === 'approved'
-              ? 'bg-emerald-500/10'
-              : rejected
-                ? 'bg-rose-500/15'
-                : 'bg-ember-500/10'
-          }`}
-        >
-          {quest.stamp?.icon ?? QUEST_TYPE_ICON[quest.type]}
-        </span>
+        {quest.stamp?.icon ? (
+          <span
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl ${
+              status === 'approved'
+                ? 'bg-emerald-500/10'
+                : rejected
+                  ? 'bg-rose-500/15'
+                  : 'bg-ember-500/10'
+            }`}
+          >
+            {quest.stamp.icon}
+          </span>
+        ) : (
+          <QuestIcon quest={quest} size={28} chip={44} radius={16} status={rejected ? 'rejected' : status === 'approved' ? 'approved' : 'default'} />
+        )}
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -89,7 +95,14 @@ export function QuestCard({
               </span>
             ) : null}
             {quest.theme ? (
-              <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-steel">
+              <span
+                className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                style={{
+                  color: themeColor(quest.theme),
+                  border: `1px solid ${withAlpha(themeColor(quest.theme), 0.3)}`,
+                  backgroundColor: withAlpha(themeColor(quest.theme), 0.1),
+                }}
+              >
                 {quest.theme}
               </span>
             ) : null}

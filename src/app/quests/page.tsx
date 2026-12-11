@@ -9,6 +9,7 @@ import { getSupabase, readableError } from '@/lib/supabase';
 import { QUEST_THEMES, type Quest, type QuestType, type Season, type Submission } from '@/lib/types';
 import { questPlace } from '@/lib/place';
 import { distanceToQuest } from '@/lib/geo';
+import { THEME_ICON, questIconSrc, themeColor, withAlpha } from '@/lib/questIcon';
 import { useGeo } from '@/components/GeoProvider';
 import { percent } from '@/lib/utils';
 
@@ -457,20 +458,35 @@ function QuestList() {
               >
                 전체 테마
               </button>
-              {themes.map(([theme, count]) => (
-                <button
-                  key={theme}
-                  type="button"
-                  onClick={() => setThemeFilter(themeFilter === theme ? 'all' : theme)}
-                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition ${
-                    themeFilter === theme
-                      ? 'border-emerald-400/40 bg-emerald-400/12 text-emerald-200'
-                      : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
-                  }`}
-                >
-                  {theme} <span className="text-[9px] font-semibold opacity-70">{count}</span>
-                </button>
-              ))}
+              {themes.map(([theme, count]) => {
+                const color = themeColor(theme);
+                const selected = themeFilter === theme;
+                return (
+                  <button
+                    key={theme}
+                    type="button"
+                    onClick={() => setThemeFilter(themeFilter === theme ? 'all' : theme)}
+                    className="flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-bold transition"
+                    style={
+                      selected
+                        ? { borderColor: withAlpha(color, 0.55), backgroundColor: withAlpha(color, 0.16), color }
+                        : { borderColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(255,255,255,0.02)', color: '#8B93A1' }
+                    }
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={questIconSrc(THEME_ICON[theme] ?? 'peak')}
+                      alt=""
+                      width={16}
+                      height={16}
+                      style={{ width: 16, height: 16 }}
+                      className="object-contain"
+                      draggable={false}
+                    />
+                    {theme} <span className="text-[9px] font-semibold opacity-70">{count}</span>
+                  </button>
+                );
+              })}
             </div>
           ) : null}
         </div>

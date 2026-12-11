@@ -10,6 +10,7 @@ import { ImageViewer } from '@/components/ImageViewer';
 import { QuestMapLinks } from '@/components/QuestMapLinks';
 import { TitleBadge } from '@/components/TitleBadge';
 import { QuestTips } from '@/components/QuestTips';
+import { QuestIcon } from '@/components/QuestIcon';
 import { CertCardButton } from '@/components/VerificationCard';
 import { ReviewActorLine } from '@/components/ReviewActorLine';
 import { Alert, Badge, EmptyState, ProgressBar, ScreenLoader, SectionHeader } from '@/components/ui';
@@ -17,7 +18,6 @@ import { CameraIcon, CheckIcon, ChevronLeftIcon, LockIcon, UploadIcon, XIcon } f
 import { createProofUrl, getSupabase, PROOF_BUCKET, readableError } from '@/lib/supabase';
 import { compressImage, formatBytes } from '@/lib/compressImage';
 import {
-  QUEST_TYPE_ICON,
   QUEST_TYPE_LABEL,
   SUBMISSION_STATUS_LABEL,
   type Quest,
@@ -385,9 +385,13 @@ function QuestDetail() {
       <section className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-charcoal-900 p-5 shadow-card">
         <div className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-ember-500/20 blur-3xl" />
         <div className="relative flex items-start gap-4">
-          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-ember-500/25 bg-ember-500/10 text-3xl">
-            {quest.stamp?.icon ?? QUEST_TYPE_ICON[quest.type]}
-          </span>
+          {quest.stamp?.icon ? (
+            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-ember-500/25 bg-ember-500/10 text-3xl">
+              {quest.stamp.icon}
+            </span>
+          ) : (
+            <QuestIcon quest={quest} size={46} chip={68} radius={20} />
+          )}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge tone={quest.status === 'active' ? 'ember' : 'gray'}>{QUEST_TYPE_LABEL[quest.type]}</Badge>
