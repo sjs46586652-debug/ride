@@ -8,6 +8,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { ImageCropModal } from '@/components/ImageCropModal';
 import { ImageViewer } from '@/components/ImageViewer';
 import { QuestMapLinks } from '@/components/QuestMapLinks';
+import { useFavorites } from '@/components/FavoritesProvider';
 import { TitleBadge } from '@/components/TitleBadge';
 import { QuestTips } from '@/components/QuestTips';
 import { QuestIcon } from '@/components/QuestIcon';
@@ -58,6 +59,7 @@ function QuestDetail() {
   const params = useParams<{ id: string }>();
   const questId = params?.id;
   const { profile } = useAuth();
+  const { isFavorite, toggle } = useFavorites();
 
   const [quest, setQuest] = useState<Quest | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -400,7 +402,23 @@ function QuestDetail() {
               ) : null}
               {notStarted ? <Badge tone="blue">오픈 예정</Badge> : null}
             </div>
-            <h1 className="mt-1.5 text-lg font-extrabold leading-snug tracking-tight text-white">{quest.title}</h1>
+            <div className="mt-1.5 flex items-start justify-between gap-2">
+              <h1 className="text-lg font-extrabold leading-snug tracking-tight text-white">{quest.title}</h1>
+              <button
+                type="button"
+                onClick={() => void toggle(quest).catch(() => undefined)}
+                aria-label={isFavorite(quest.id) ? '즐겨찾기 해제' : '즐겨찾기 추가'}
+                aria-pressed={isFavorite(quest.id)}
+                className={`shrink-0 rounded-xl border px-2 py-1 text-[17px] leading-none transition ${
+                  isFavorite(quest.id)
+                    ? 'border-amber-300/40 bg-amber-300/10 text-amber-300'
+                    : 'border-white/10 bg-white/[0.03] text-steel hover:text-amber-200'
+                }`}
+                title={isFavorite(quest.id) ? '즐겨찾기 해제' : '즐겨찾기 — 1km 안에 들어오면 알려 드려요'}
+              >
+                {isFavorite(quest.id) ? '★' : '☆'}
+              </button>
+            </div>
             <p className="mt-1 text-[12px] leading-relaxed text-steel">
               {quest.description ?? '현장에서 사진을 남기고 인증해 주세요.'}
             </p>

@@ -51,3 +51,35 @@ export function distanceToQuest(from: Coords | null, quest: Parameters<typeof qu
   if (!from || !to) return null;
   return haversineKm(from, to);
 }
+
+/**
+ * v1.4.0 · 좌표 반올림 (소수점 3자리 ≈ 110m)
+ *
+ * 이륜차 경로 API 로 보내는 좌표는 정밀 위치를 그대로 넘기지 않고 110m 단위로
+ * 줄여서 보냅니다. 거리 오차는 0.1km 이내라 표시에는 영향이 없습니다.
+ */
+export function roundCoord(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+/** 경로 소요 시간 표시 — 약 25분 / 약 1시간 5분 */
+export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `약 ${minutes}분`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m === 0 ? `약 ${h}시간` : `약 ${h}시간 ${m}분`;
+}
+
+/** 위치 확인 시각 표시 — 방금 / 3분 전 / 1시간 전 */
+export function timeAgoLabel(at: number | null): string {
+  if (!at) return '';
+  const diff = Date.now() - at;
+  if (diff < 60_000) return '방금 위치';
+  const minutes = Math.floor(diff / 60_000);
+  if (minutes < 60) return `${minutes}분 전 위치`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}시간 전 위치`;
+  return '오래된 위치';
+}

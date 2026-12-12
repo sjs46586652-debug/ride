@@ -8,9 +8,11 @@ import { QuestCard } from '@/components/QuestCard';
 import { getSupabase, readableError } from '@/lib/supabase';
 import { QUEST_THEMES, type Quest, type QuestType, type Season, type Submission } from '@/lib/types';
 import { questPlace } from '@/lib/place';
-import { distanceToQuest } from '@/lib/geo';
+import { distanceToQuest, timeAgoLabel } from '@/lib/geo';
 import { THEME_ICON, questIconSrc, themeColor, withAlpha } from '@/lib/questIcon';
 import { useGeo } from '@/components/GeoProvider';
+import { useFavorites } from '@/components/FavoritesProvider';
+import { useMotoRoutes, type MotoRoutePoint } from '@/lib/motoRoute';
 import { percent } from '@/lib/utils';
 
 type TypeFilter = 'all' | QuestType;
@@ -51,7 +53,8 @@ export default function QuestsPage() {
 
 function QuestList() {
   const { profile } = useAuth();
-  const { coords, request: requestLocation, status: geoStatus } = useGeo();
+  const { coords, request: requestLocation, status: geoStatus, updatedAt, refreshing, refresh } = useGeo();
+  const { ids: favoriteIds, set: favoriteSet, count: favoriteCount } = useFavorites();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [season, setSeason] = useState<Season | null>(null);
@@ -63,6 +66,8 @@ function QuestList() {
   const [themeFilter, setThemeFilter] = useState<string>('all');
   const [subRegionFilter, setSubRegionFilter] = useState<string>('all');
   const [sortKey, setSortKey] = useState<SortKey>('default');
+  const [favoriteOnly, setFavoriteOnly] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
@@ -197,20 +202,49 @@ function QuestList() {
     return QUEST_THEMES.filter((theme) => counter.has(theme)).map((theme) => [theme, counter.get(theme) ?? 0] as const);
   }, [quests]);
 
-  const filtered = useMemo(() => {
-    const list = quests.filter(
+  const filteredBase = useMemo(() => {
+    return quests.filter(
       (quest) =>
         (typeFilter === 'all' || quest.type === typeFilter) &&
         (regionFilter === 'all' || quest.region === regionFilter) &&
         (subRegionFilter === 'all' || quest.sub_region === subRegionFilter) &&
         (themeFilter === 'all' || quest.theme === themeFilter) &&
+        (!favoriteOnly || favoriteSet.has(quest.id)) &&
         matchesSearch(quest) &&
         matchesStatus(quest)
     );
+  }, [
+    quests,
+    typeFilter,
+    regionFilter,
+    subRegionFilter,
+    themeFilter,
+    favoriteOnly,
+    favoriteSet,
+    matchesSearch,
+    matchesStatus,
+  ]);
+
+  /** v1.4.0 · 화면이 열려 있는 동안만 쓰는 도로거리(메모리) — 30곳 초과 시 가까운 30곳 + 즐겨찾기 */
+  const { routes: motoRoutes } = useMotoRoutes({
+    origin: coords,
+    quests: filteredBase,
+    favoriteIds,
+    enabled: Boolean(coords),
+  });
+
+  /** 정렬 — 도로거리 응답이 있으면 도로거리 기준 */
+  const filtered = useMemo(() => {
+    const list = filteredBase;
+    const kmOf = (quest: Quest): number | null => {
+      const route = motoRoutes[quest.id];
+      if (route) return route.distanceM / 1000;
+      return distanceToQuest(coords, quest);
+    };
     if (sortKey === 'near') {
       return [...list].sort((a, b) => {
-        const da = distanceToQuest(coords, a);
-        const db = distanceToQuest(coords, b);
+        const da = kmOf(a);
+        const db = kmOf(b);
         if (da === null && db === null) return a.sort_order - b.sort_order;
         if (da === null) return 1;
         if (db === null) return -1;
@@ -228,7 +262,7 @@ function QuestList() {
       });
     }
     return list;
-  }, [quests, typeFilter, regionFilter, subRegionFilter, themeFilter, matchesSearch, matchesStatus, sortKey, coords]);
+  }, [filteredBase, motoRoutes, coords, sortKey]);
 
   /** 필터와 무관한 내 시즌 진행률 */
   const seasonProgress = useMemo(() => {
@@ -250,7 +284,8 @@ function QuestList() {
     typeFilter !== 'all' ||
     regionFilter !== 'all' ||
     themeFilter !== 'all' ||
-    subRegionFilter !== 'all';
+    subRegionFilter !== 'all' ||
+    favoriteOnly;
   const resetFilters = () => {
     setQuery('');
     setStatusFilter('all');
@@ -259,6 +294,13 @@ function QuestList() {
     setThemeFilter('all');
     setSubRegionFilter('all');
     setSortKey('default');
+    setFavoriteOnly(false);
+  };
+
+  const handleRefreshLocation = async () => {
+    const ok = await refresh();
+    setLocationError(ok ? null : '위치를 못 받았어요 · 권한·GPS를 확인해 주세요');
+    if (!ok) window.setTimeout(() => setLocationError(null), 4000);
   };
 
   if (loading) return <ScreenLoader label="퀘스트 불러오는 중…" />;
@@ -376,6 +418,18 @@ function QuestList() {
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setFavoriteOnly((prev) => !prev)}
+          className={`shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-bold transition ${
+            favoriteOnly
+              ? 'border-amber-300/50 bg-amber-300/15 text-amber-200'
+              : 'border-white/10 bg-white/[0.02] text-steel hover:text-white'
+          }`}
+          aria-pressed={favoriteOnly}
+        >
+          ⭐ 즐겨찾기{favoriteCount > 0 ? ` (${favoriteCount})` : ''}
+        </button>
       </div>
 
       {/* 지역 · 테마 필터 (v1.2.0) */}
@@ -515,18 +569,42 @@ function QuestList() {
           <p className="text-[11px] text-steel">
             {isFiltering ? `검색 결과 ${filtered.length}개` : `전체 ${quests.length}개`}
           </p>
-          <select
-            value={sortKey}
-            onChange={(event) => setSortKey(event.target.value as SortKey)}
-            className="rounded-lg border border-white/10 bg-charcoal-950/60 px-2 py-1.5 text-[11px] font-semibold text-white/80 outline-none"
-            aria-label="퀘스트 정렬"
-          >
-            <option value="default">기본 순서</option>
-            <option value="near">📍 가까운 순</option>
-            <option value="deadline">마감 임박순</option>
-            <option value="points">포인트 높은순</option>
-          </select>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleRefreshLocation()}
+              disabled={refreshing}
+              className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-[10.5px] font-bold text-white/70 transition hover:border-ember-500/30 hover:text-white disabled:opacity-60"
+              title="캐시를 무시하고 현재 위치를 다시 받습니다 (고정밀 1회)"
+            >
+              <span className={refreshing ? 'inline-block animate-spin' : ''}>🔄</span>
+              {refreshing ? '확인 중' : '위치 새로고침'}
+            </button>
+            <select
+              value={sortKey}
+              onChange={(event) => setSortKey(event.target.value as SortKey)}
+              className="rounded-lg border border-white/10 bg-charcoal-950/60 px-2 py-1.5 text-[11px] font-semibold text-white/80 outline-none"
+              aria-label="퀘스트 정렬"
+            >
+              <option value="default">기본 순서</option>
+              <option value="near">📍 가까운 순</option>
+              <option value="deadline">마감 임박순</option>
+              <option value="points">포인트 높은순</option>
+            </select>
+          </div>
         </div>
+
+        {coords ? (
+          <p className="text-right text-[10px] text-steel/80">
+            {timeAgoLabel(updatedAt)}
+            {motoRoutes && Object.keys(motoRoutes).length > 0
+              ? ' · 🏍️ 이륜차 도로거리(고속도로·자동차전용도로 제외)'
+              : ' · 📍 직선거리 기준'}
+          </p>
+        ) : null}
+        {locationError ? (
+          <p className="text-right text-[10px] font-semibold text-rose-300">{locationError}</p>
+        ) : null}
 
         {sortKey === 'near' && !coords ? (
           <button
@@ -541,9 +619,9 @@ function QuestList() {
         ) : null}
       </div>
 
-      <Group title="진행 중" subtitle="지금 바로 참여할 수 있어요" quests={groups.active} progressByQuest={progressByQuest} />
-      <Group title="오픈 예정" subtitle="곧 열리는 퀘스트" quests={groups.upcoming} progressByQuest={progressByQuest} />
-      <Group title="지난 퀘스트" subtitle="종료된 퀘스트" quests={groups.ended} progressByQuest={progressByQuest} muted />
+      <Group title="진행 중" subtitle="지금 바로 참여할 수 있어요" quests={groups.active} progressByQuest={progressByQuest} motoRoutes={motoRoutes} />
+      <Group title="오픈 예정" subtitle="곧 열리는 퀘스트" quests={groups.upcoming} progressByQuest={progressByQuest} motoRoutes={motoRoutes} />
+      <Group title="지난 퀘스트" subtitle="종료된 퀘스트" quests={groups.ended} progressByQuest={progressByQuest} motoRoutes={motoRoutes} muted />
 
       {filtered.length === 0 ? (
         <EmptyState
@@ -572,12 +650,14 @@ function Group({
   subtitle,
   quests,
   progressByQuest,
+  motoRoutes,
   muted = false,
 }: {
   title: string;
   subtitle: string;
   quests: Quest[];
   progressByQuest: Map<string, Submission>;
+  motoRoutes: Record<string, MotoRoutePoint>;
   muted?: boolean;
 }) {
   if (quests.length === 0) return null;
@@ -586,7 +666,13 @@ function Group({
       <SectionHeader title={title} subtitle={subtitle} />
       <div className="space-y-2">
         {quests.map((quest) => (
-          <QuestCard key={quest.id} quest={quest} submission={progressByQuest.get(quest.id)} muted={muted} />
+          <QuestCard
+            key={quest.id}
+            quest={quest}
+            submission={progressByQuest.get(quest.id)}
+            muted={muted}
+            motoKm={motoRoutes[quest.id] ? motoRoutes[quest.id].distanceM / 1000 : null}
+          />
         ))}
       </div>
     </section>

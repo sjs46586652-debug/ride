@@ -993,6 +993,13 @@ function MyPageInner() {
           iPhone: 공유 → <span className="text-white/80">홈 화면에 추가</span> / Android: 메뉴 →{' '}
           <span className="text-white/80">앱 설치</span>
         </p>
+        <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">
+          <p className="text-[10.5px] font-bold text-white/80">📍 위치·거리 안내</p>
+          <p className="mt-1 text-[10px] leading-relaxed text-steel">
+            거리 계산을 위해 현재 위치(약 100m 단위)가 카카오모빌리티 경로 API로 전송됩니다.
+            경로 결과는 저장하지 않으며, 위치는 거리 표시와 즐겨찾기 미션 근접 알림에만 쓰입니다.
+          </p>
+        </div>
         <div className="flex gap-2">
           <button
             type="button"

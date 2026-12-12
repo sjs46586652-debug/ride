@@ -191,7 +191,7 @@ export async function renderVerificationCard(data: VerificationCardData): Promis
   ctx.fillRect(84, 1176, W - 168, 2);
   ctx.fillStyle = 'rgba(251,146,60,0.9)';
   ctx.font = '800 28px system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
-  ctx.fillText('team-yuja · ride-ride18.vercel.app', 84, 1240);
+  ctx.fillText('team-yuja · teamyuja.vercel.app', 84, 1240);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {

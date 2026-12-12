@@ -53,7 +53,7 @@ function authorized(request: Request): boolean {
 function absoluteLink(link: string | null): string | null {
   if (!link) return null;
   if (/^https?:\/\//i.test(link)) return link;
-  const base = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://ride-ride18.vercel.app';
+  const base = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://teamyuja.vercel.app';
   return `${base.replace(/\/$/, '')}${link.startsWith('/') ? '' : '/'}${link}`;
 }
 

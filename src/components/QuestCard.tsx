@@ -10,16 +10,22 @@ import { questPlace } from '@/lib/place';
 import { themeColor, withAlpha } from '@/lib/questIcon';
 import { QuestIcon } from './QuestIcon';
 import { DistanceBadge } from './GeoProvider';
+import { useFavorites } from './FavoritesProvider';
 
 export function QuestCard({
   quest,
   submission,
   muted = false,
+  motoKm = null,
 }: {
   quest: Quest;
   submission?: Submission | null;
   muted?: boolean;
+  /** v1.4.0 · 이륜차 도로거리(km) — 없으면 직선거리 표시 */
+  motoKm?: number | null;
 }) {
+  const { isFavorite, toggle } = useFavorites();
+  const favorite = isFavorite(quest.id);
   const status = submission?.status;
   const dday = ddayLabel(quest.ends_at);
   const place = questPlace(quest);
@@ -111,7 +117,7 @@ export function QuestCard({
                 🗺️ {place.name}
               </span>
             ) : null}
-            <DistanceBadge quest={quest} />
+            <DistanceBadge quest={quest} motoKm={motoKm} />
             {quest.stamp ? (
               <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-steel">
                 스탬프 · {quest.stamp.name}
@@ -134,7 +140,26 @@ export function QuestCard({
           ) : null}
         </div>
 
-        <ChevronRightIcon className="mt-1 h-4 w-4 shrink-0 text-steel transition group-hover:translate-x-0.5 group-hover:text-white" />
+        <div className="flex shrink-0 flex-col items-center gap-2">
+          <button
+            type="button"
+            onClick={(event) => {
+              // 카드 전체가 Link 라서 즐겨찾기 버튼은 이동을 막습니다.
+              event.preventDefault();
+              event.stopPropagation();
+              void toggle(quest).catch(() => undefined);
+            }}
+            aria-label={favorite ? '즐겨찾기 해제' : '즐겨찾기 추가'}
+            aria-pressed={favorite}
+            className={`rounded-lg px-1 py-0.5 text-[16px] leading-none transition ${
+              favorite ? 'text-amber-300' : 'text-steel/70 hover:text-amber-200'
+            }`}
+            title={favorite ? '즐겨찾기 해제 — 근접 알림 대상에서 뺍니다' : '즐겨찾기 — 1km 안에 들어오면 알려 드려요'}
+          >
+            {favorite ? '★' : '☆'}
+          </button>
+          <ChevronRightIcon className="h-4 w-4 text-steel transition group-hover:translate-x-0.5 group-hover:text-white" />
+        </div>
       </div>
     </Link>
   );

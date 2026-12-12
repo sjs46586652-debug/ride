@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { AuthProvider } from '@/components/AuthProvider';
 import { GeoProvider } from '@/components/GeoProvider';
+import { FavoritesProvider } from '@/components/FavoritesProvider';
+import { NearAlertBanner } from '@/components/NearAlertBanner';
 import { TopBar } from '@/components/TopBar';
 import { BottomNav } from '@/components/BottomNav';
 import { ServiceWorkerRegister } from '@/components/ServiceWorkerRegister';
@@ -47,12 +49,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen bg-charcoal-950 font-sans text-white antialiased">
         <AuthProvider>
           <GeoProvider>
-            <TopBar />
-            <main className="mx-auto w-full max-w-2xl px-4 pb-32 pt-4 sm:px-5">{children}</main>
-            <BottomNav />
-            <AchievementCelebrationHost />
-            <ServiceWorkerRegister />
-            <NotificationWatcher />
+            <FavoritesProvider>
+              <TopBar />
+              <main className="mx-auto w-full max-w-2xl px-4 pb-32 pt-4 sm:px-5">{children}</main>
+              <BottomNav />
+              <NearAlertBanner />
+              <AchievementCelebrationHost />
+              <ServiceWorkerRegister />
+              <NotificationWatcher />
+            </FavoritesProvider>
           </GeoProvider>
         </AuthProvider>
       </body>

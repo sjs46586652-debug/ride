@@ -18,7 +18,7 @@ const STEPS = [
     icon: '🗺️',
     title: '① 퀘스트 고르기',
     body: '퀘스트 탭에서 지역·테마로 골라 보세요. 부산·울산·대구·경남·경북 124개 미션이 열려 있습니다.',
-    hint: '마감 임박(D-day) 배지가 붙은 미션부터 도전하면 놓치지 않아요.',
+    hint: '마감 임박(D-day) 배지가 붙은 미션부터 도전하면 놓치지 않아요. ⭐ 별을 누르면 즐겨찾기 — 반경 1km 안에 들어오면 화면 위에 알려 드립니다.',
   },
   {
     icon: '📸',
@@ -142,6 +142,10 @@ export function GuideModal({
 
       <p className="mt-3 rounded-xl border border-white/[0.06] bg-charcoal-950/50 px-3 py-2.5 text-[11px] leading-relaxed text-steel">
         💡 {current.hint}
+      </p>
+
+      <p className="mt-2 px-1 text-[10px] leading-relaxed text-steel/70">
+        📍 거리 계산을 위해 현재 위치(약 100m 단위)가 카카오모빌리티 경로 API로 전송됩니다. 경로 결과는 저장하지 않습니다.
       </p>
 
       <div className="mt-4 grid grid-cols-2 gap-2 text-[10.5px] text-steel">
