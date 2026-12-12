@@ -254,6 +254,21 @@ export interface StreakInfo {
   last_approved_at: string | null;
 }
 
+/** v1.4.1 · 홈 “최근 클리어” 한 줄 — get_recent_clears() 가 돌려주는 공개 요약 (사진 경로·메모 없음) */
+export interface RecentClear {
+  submission_id: string;
+  user_id: string;
+  nickname: string;
+  avatar_url: string | null;
+  equipped_title: string | null;
+  quest_id: string | null;
+  quest_title: string | null;
+  quest_type: string | null;
+  icon_key: string | null;
+  points_earned: number;
+  cleared_at: string;
+}
+
 /** 라이더 한줄 팁 (quest_tips) */
 export type QuestTipType = 'parking' | 'holiday' | 'route' | 'general';
 

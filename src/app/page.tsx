@@ -21,6 +21,7 @@ import {
   type Notice,
   type Quest,
   type RankingRow,
+  type RecentClear,
   type Season,
   type StreakInfo,
   type Submission,
@@ -45,8 +46,8 @@ interface DashData {
   ranking: RankingRow[];
   posts: ActivityPost[];
   achievementCount: number;
-  stampTotal: number;
-  myStampCount: number;
+  /** v1.4.1 · 최근 클리어 5건 (get_recent_clears RPC — 공개 필드만) */
+  recentClears: RecentClear[];
 }
 
 function Dashboard() {
@@ -94,13 +95,13 @@ function Dashboard() {
 
       const season = (seasonRes.data as Season | null) ?? null;
 
-      // 스탬프 도감 완성률 (v1.2.0 · 10번) — 현재 시즌 스탬프 전체 / 내가 모은 수
-      let stampTotalQuery = supabase.from('stamps').select('id', { count: 'exact', head: true });
-      if (season?.id) stampTotalQuery = stampTotalQuery.eq('season_id', season.id);
-      const [stampTotalRes, myStampRes] = await Promise.all([
-        stampTotalQuery,
-        supabase.from('user_stamps').select('id', { count: 'exact', head: true }).eq('user_id', uid),
-      ]);
+      // v1.4.1 · 최근 클리어 5건 — 승인 회원 누구나 읽는 공개 요약(닉네임·미션·점수·시각)
+      //   함수가 아직 없는 환경(DB 패치 전)에서는 조용히 빈 목록으로 둡니다.
+      let recentClears: RecentClear[] = [];
+      const clearsRes = await supabase.rpc('get_recent_clears', { p_limit: 5 });
+      if (!clearsRes.error && Array.isArray(clearsRes.data)) {
+        recentClears = clearsRes.data as RecentClear[];
+      }
 
       const rankRes = await supabase.rpc('get_ranking_v2', { p_season_id: season?.id ?? null });
 
@@ -143,8 +144,7 @@ function Dashboard() {
         ranking: rankingRows,
         posts: (postsRes.data ?? []) as unknown as ActivityPost[],
         achievementCount: achievementRes.count ?? 0,
-        stampTotal: stampTotalRes.count ?? 0,
-        myStampCount: myStampRes.count ?? 0,
+        recentClears,
       });
       setError(null);
     } catch (err) {
@@ -379,28 +379,50 @@ function Dashboard() {
         </Link>
       </section>
 
-      {/* 스탬프 도감 완성률 (v1.2.0 · 10번) */}
-      <Link
-        href="/stamps"
-        className="block rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-transparent to-charcoal-900 p-4 shadow-card transition active:scale-[0.99]"
-      >
-        <div className="flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[12.5px] font-extrabold text-white">🎫 스탬프 도감 완성률</p>
-            <p className="mt-0.5 text-[11px] text-steel">
-              {data?.season ? `${data.season.title} · ` : ''}
-              {formatNumber(data?.myStampCount ?? 0)} / {formatNumber(data?.stampTotal ?? 0)}개
-            </p>
+      {/* ── 최근 클리어 (v1.4.1) — 스탬프 도감률 자리를 대신합니다 ── */}
+      <section>
+        <SectionHeader
+          title="🏁 최근 클리어"
+          subtitle="방금 미션을 깬 라이더 5명"
+          action={
+            <Link href="/feed" className="flex items-center text-[11px] font-semibold text-steel hover:text-white">
+              전체 <ChevronRightIcon className="h-3.5 w-3.5" />
+            </Link>
+          }
+        />
+        {data && data.recentClears.length > 0 ? (
+          <div className="card divide-y divide-white/[0.05]">
+            {data.recentClears.slice(0, 5).map((row) => (
+              <Link
+                key={row.submission_id}
+                href={row.quest_id ? `/quests/${row.quest_id}` : '/quests'}
+                className="flex items-center gap-3 px-4 py-3 transition hover:bg-white/[0.02]"
+              >
+                <Avatar nickname={row.nickname} src={row.avatar_url} size={32} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12.5px] leading-relaxed text-white/85">
+                    <span className="font-extrabold text-white">{row.nickname}</span>님이{' '}
+                    <span className="font-extrabold text-ember-300">{row.quest_title ?? '미션'}</span> 미션을
+                    클리어하였습니다!
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1.5 truncate text-[10.5px] text-steel">
+                    <span>{timeAgo(row.cleared_at)}</span>
+                    {row.points_earned > 0 ? (
+                      <span className="font-bold text-ember-300">+{formatPoints(row.points_earned)}</span>
+                    ) : null}
+                    <TitleBadge title={row.equipped_title} />
+                  </p>
+                </div>
+                <span className="shrink-0 text-[15px]">🏁</span>
+              </Link>
+            ))}
           </div>
-          <span className="shrink-0 text-xl font-extrabold text-emerald-300">
-            {percent(data?.myStampCount ?? 0, data?.stampTotal ?? 0)}%
-          </span>
-        </div>
-        <ProgressBar value={percent(data?.myStampCount ?? 0, data?.stampTotal ?? 0)} className="mt-2.5" />
-        <p className="mt-1.5 text-right text-[10px] font-semibold text-emerald-200/70">
-          도감 열기 →
-        </p>
-      </Link>
+        ) : (
+          <div className="card px-4 py-6 text-center text-[11.5px] text-steel">
+            아직 클리어 소식이 없습니다. 첫 미션을 깨면 여기에 올라옵니다.
+          </div>
+        )}
+      </section>
 
       <Link
         href={derived.nextPhotoQuest ? `/quests/${derived.nextPhotoQuest.id}` : '/quests'}
