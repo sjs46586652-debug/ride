@@ -1,5 +1,5 @@
 /* Team Yuja Service Worker — 앱 셸 캐시 + 오프라인 폴백 */
-const VERSION = 'team-yuja-v26';
+const VERSION = 'team-yuja-v27';
 const SHELL = [
   '/',
   '/quests',
