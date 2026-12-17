@@ -605,6 +605,13 @@ export const DEFAULT_TITLES = [
   '초보탈출',
   '주말전사',
   '묵묵한 라이더',
+  // v1.4.2 · 라이딩 유머 칭호 5종 + 동호회 유머 칭호
+  '커브에서 웃는 자',
+  '주유소 단골',
+  '빗길 귀신',
+  '시동 걸면 300km',
+  '길치인데 용감함',
+  '바없찐',
 ];
 
 export function isSuperAdminRole(role?: UserRole | null): boolean {
